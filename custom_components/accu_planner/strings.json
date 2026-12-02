@@ -20,7 +20,8 @@
           "discharge_power": "Max discharge power",
           "min_soc": "Minimum SOC",
           "max_soc": "Maximum SOC",
-          "profit_pct": "Sell profit percentage",
+          "profit_pct": "Minimum sell profit (%)",
+          "profit_ct": "Minimum sell profit (ct/kWh)",
           "sell_self_margin": "Own use before selling",
           "sell_price_on_value": "Sell price based on replacement value",
           "estimate_after_horizon": "Estimate prices after the known prices",
@@ -37,7 +38,8 @@
           "efficiency": "Share of grid energy that ends up in the battery (10 kWh stored ≈ 11.8 kWh from the grid at 85%)",
           "wear_cost": "Battery wear plus extra margin per kWh discharged. Added to the discharge price, the sell price and the savings after wear",
           "solar_cost": "Cost of an SOC increase without charging from the grid",
-          "profit_pct": "Sell price = (base + wear cost & discharge margin) × (1 + percentage). Base: the replacement value (option below on) or the stored energy cost, which already includes the charge efficiency",
+          "profit_pct": "Minimum profit on the purchase to sell at full power, as a percentage: sell price = (base + wear cost & discharge margin) × (1 + percentage). Base: the stored energy value (option below on) or the stored energy cost. 0 = not used. With both a percentage and an amount, the higher sell price applies",
+          "profit_ct": "Minimum profit on the purchase to sell at full power, as an amount: sell price = base + wear cost & discharge margin + this amount. 0 = not used. With both a percentage and an amount, the higher sell price applies",
           "sell_self_margin": "Selling at full power is allowed above the sell price (profit percentage). The planner then sells in the best-paying quarters, but only when the feed-in price is at least this much higher than what the energy saves in the house later; otherwise it is kept for the house. 0 = sell whenever it pays more",
           "sell_price_on_value": "On: sell price = (value of the energy in the battery, i.e. what recharging it later costs + wear cost & discharge margin) × (1 + profit percentage); recalculated with every plan. Off: based on what the current content cost (stored energy cost)",
           "estimate_after_horizon": "Tomorrow's prices are usually published in the afternoon. On: the last known price is assumed to continue for 4 hours, and energy left in the battery after that is valued as if it can be recharged in the 12 hours after that at the prices of the same quarters one day earlier (e.g. a cheap night), so the battery is also used at moderate prices when a cheap night is likely. Charging and selling are only carried out on known prices. Off: only the known prices count"
@@ -75,7 +77,8 @@
           "discharge_power": "Max discharge power",
           "min_soc": "Minimum SOC",
           "max_soc": "Maximum SOC",
-          "profit_pct": "Sell profit percentage",
+          "profit_pct": "Minimum sell profit (%)",
+          "profit_ct": "Minimum sell profit (ct/kWh)",
           "sell_self_margin": "Own use before selling",
           "sell_price_on_value": "Sell price based on replacement value",
           "estimate_after_horizon": "Estimate prices after the known prices",
@@ -90,7 +93,8 @@
           "efficiency": "Share of grid energy that ends up in the battery (10 kWh stored ≈ 11.8 kWh from the grid at 85%)",
           "wear_cost": "Battery wear plus extra margin per kWh discharged. Added to the discharge price, the sell price and the savings after wear",
           "solar_cost": "Cost of an SOC increase without charging from the grid",
-          "profit_pct": "Sell price = (base + wear cost & discharge margin) × (1 + percentage). Base: the replacement value (option below on) or the stored energy cost, which already includes the charge efficiency",
+          "profit_pct": "Minimum profit on the purchase to sell at full power, as a percentage: sell price = (base + wear cost & discharge margin) × (1 + percentage). Base: the stored energy value (option below on) or the stored energy cost. 0 = not used. With both a percentage and an amount, the higher sell price applies",
+          "profit_ct": "Minimum profit on the purchase to sell at full power, as an amount: sell price = base + wear cost & discharge margin + this amount. 0 = not used. With both a percentage and an amount, the higher sell price applies",
           "sell_self_margin": "Selling at full power is allowed above the sell price (profit percentage). The planner then sells in the best-paying quarters, but only when the feed-in price is at least this much higher than what the energy saves in the house later; otherwise it is kept for the house. 0 = sell whenever it pays more",
           "sell_price_on_value": "On: sell price = (value of the energy in the battery, i.e. what recharging it later costs + wear cost & discharge margin) × (1 + profit percentage); recalculated with every plan. Off: based on what the current content cost (stored energy cost)",
           "estimate_after_horizon": "Tomorrow's prices are usually published in the afternoon. On: the last known price is assumed to continue for 4 hours, and energy left in the battery after that is valued as if it can be recharged in the 12 hours after that at the prices of the same quarters one day earlier (e.g. a cheap night), so the battery is also used at moderate prices when a cheap night is likely. Charging and selling are only carried out on known prices. Off: only the known prices count"
@@ -265,6 +269,15 @@
     "number": {
       "discharge_speed": {
         "name": "Discharge reaction speed"
+      },
+      "profit_pct": {
+        "name": "Minimum sell profit (%)"
+      },
+      "profit_ct": {
+        "name": "Minimum sell profit (ct)"
+      },
+      "sell_self_margin": {
+        "name": "Own use before selling"
       }
     }
   },

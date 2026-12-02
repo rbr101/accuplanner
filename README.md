@@ -31,8 +31,8 @@ The discharge price changes during the day (dashed line in the chart): when expe
 
 ### Discharging at maximum power (selling)
 
-The **sell price** = (stored energy value + wear cost) × (1 + profit percentage). The stored energy value is what recharging that kWh later costs (like the discharge price); it is recalculated with every plan. With *Sell price based on replacement value* off, the stored energy cost (what the current content cost) is used instead.
-*Example:* (€0.435 + €0.03) × 1.75 = **€0.814**.
+The **sell price** = stored energy value + wear cost + the minimum profit. The minimum profit is a **percentage** (× (1 + percentage)) and/or an **amount** in ct/kWh (+ amount); set one of them to 0 to leave it out. With both, the higher sell price applies; with both at 0 there is no minimum profit. The stored energy value is what recharging that kWh later costs (like the discharge price); it is recalculated with every plan. With *Sell price based on replacement value* off, the stored energy cost (what the current content cost) is used instead.
+*Example:* (€0.435 + €0.03) × 1.75 = **€0.814** with 75 %, or €0.435 + €0.03 + 20 ct = **€0.665** with 20 ct.
 
 The sell price is a **minimum**: reaching it does not mean the battery sells straight away.
 
@@ -40,7 +40,7 @@ The sell price is a **minimum**: reaching it does not mean the battery sells str
   *Example:* a morning peak of €1.00 and an evening peak of €1.26 → it sells at 17:45–19:00 (purple strip), not already in the morning.
 - **Your own house comes first** (setting *Own use before selling*, default 10 ct): a kWh is only sold when the feed-in price is at least that much higher than what the kWh saves in the house later. If the battery would otherwise run empty while power is still expensive, it keeps the energy for the house. *Example:* selling at €1.26 while the house would later buy at €1.20 → kept for the house.
 
-**The profit percentage is the minimum profit on the purchase:** below the sell price it never sells. The own-use margin decides whether selling is better than using the energy yourself.
+**The minimum profit (% or ct) is the minimum profit on the purchase:** below the sell price it never sells. The own-use margin decides whether selling is better than using the energy yourself.
 
 ### Per quarter, in order
 
@@ -94,7 +94,8 @@ All settings can be changed later via **Configure** on the integration.
 | Wear cost & discharge margin | Battery wear plus extra margin per kWh discharged (ct, default 5). Added to the discharge price, the sell price and the savings after wear |
 | Solar energy cost | Cost of an SOC increase without charging from the grid (ct, default 0) |
 | Min/max SOC, max charge/discharge power | Battery limits |
-| Sell profit percentage | Sell price = (base + wear cost & discharge margin) × (1 + percentage): the minimum to sell at full power |
+| Minimum sell profit (%) | 20 % — sell price = (base + wear cost & discharge margin) × (1 + percentage): the minimum to sell at full power. 0 = not used |
+| Minimum sell profit (ct/kWh) | 0 — sell price = base + wear cost & discharge margin + amount. 0 = not used. With both % and ct the higher sell price applies |
 | Own use before selling | 10 ct — selling must beat using the energy in the house later by at least this much; otherwise it is kept for the house |
 | Sell price based on replacement value | On (default): base = value of the energy in the battery = what recharging it later costs (recalculated with every plan). Off: base = stored energy cost (what the current content cost, incl. charge efficiency) |
 | Estimate prices after the known prices | On (default): tomorrow's prices usually arrive in the afternoon. Energy left in the battery at the end of the known prices is valued as if it can be recharged in the next 12 hours at the prices of the same quarters one day earlier (typically a cheap night). Without this the battery would only be used above the cheapest *remaining* price of today, which before noon is often a high threshold. In addition the last known price is assumed to continue for 4 hours (shown faded in the chart), so that the last quarters are not planned as if the world ends there. Charging and selling are only carried out on known prices |
@@ -167,7 +168,7 @@ Execution: after every new plan, every quarter and every minute the desired stat
 | Charge power | Planned charge power now (W) |
 | Discharge power | Expected discharge power now (W) |
 | Discharge price | Value of 1 kWh in the battery (attribute `energy_value`) + wear cost & discharge margin (€/kWh) for the **current** quarter: above this price the battery discharges. The threshold differs per quarter (dashed line in the chart, `series.threshold`) |
-| Sell price | (Stored energy value — or with the option off the stored energy cost — + wear cost & discharge margin) × (1 + profit percentage), for the current quarter. Per quarter in `series.sell` |
+| Sell price | Stored energy value (or with the option off the stored energy cost) + wear cost & discharge margin + minimum profit (% and/or ct, the higher one). Attributes `profit_pct`, `profit_ct`, `base` |
 | Stored energy cost | Weighted average price per kWh **in** the battery (incl. efficiency losses). Attribute `source`: history / live / manual / estimate |
 | SOC end of plan | Expected SOC at the end of the known prices |
 | Expected savings | What the plan yields until the end of the known prices (€): avoided purchase + export − charging cost, corrected for more/less stored energy at the end. Attribute `after_wear` |
@@ -191,7 +192,16 @@ All on/off settings are also available as switches on the integration's device p
 | Estimate prices after the known prices | Planning |
 | Do not discharge while car is charging | Battery discharge settings |
 
-The **Discharge reaction speed** slider (1–10) is also on the device page, under Controls.
+Also on the device page, under Controls, so you can change them without opening Configure:
+
+| Setting | Explanation |
+|---|---|
+| Discharge reaction speed | Slider 1–10 |
+| Minimum sell profit (%) | Minimum profit on the purchase to sell at full power, as a percentage. 0 = not used |
+| Minimum sell profit (ct) | The same as an amount per kWh. 0 = not used. With both, the higher sell price applies |
+| Own use before selling | Selling must beat using the energy in the house later by at least this many ct/kWh |
+
+The **Charge plan** card explains the current sell price in the *Sell price* row: how it is made up from these settings and what happens above it.
 
 ## Dashboard cards
 

@@ -198,3 +198,17 @@ def test_sell_now_flag():
     assert r["sell_now"] is True
     assert r["discharge_power"] > 0
     assert _plan_peaks(profit_pct=20)["sell_now"] is False
+
+
+def test_sell_profit_as_amount_or_percentage(prices):
+    """Profit as %, as ct, or both (higher sell price); 0 = not used."""
+    base = 0.464 + 0.03  # stored energy cost + wear (sell_on_value off)
+    pct = _plan(prices, sell_on_value=False, profit_pct=20, profit_ct=0)
+    ct = _plan(prices, sell_on_value=False, profit_pct=0, profit_ct=15)
+    both = _plan(prices, sell_on_value=False, profit_pct=20, profit_ct=15)
+    none = _plan(prices, sell_on_value=False, profit_pct=0, profit_ct=0)
+    assert pct["sell_price"] == pytest.approx(base * 1.2, abs=0.001)
+    assert ct["sell_price"] == pytest.approx(base + 0.15, abs=0.001)
+    assert both["sell_price"] == pytest.approx(max(base * 1.2, base + 0.15), abs=0.001)
+    assert none["sell_price"] == pytest.approx(base, abs=0.001)
+    assert "+ 15 ct profit" in ct["text"] and "whichever is higher" in both["text"]

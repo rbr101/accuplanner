@@ -1,10 +1,10 @@
-"""Laden bij zonne-overschot: integrerende regelaar op de netmeting.
+"""Charging on solar surplus: integrating regulator on the grid meter.
 
-Zelfde werking als de Node-RED-flow 'Solar over prod (AVG)':
-  - elke 3 s: fout = teruglevering - afname (W), alleen als de PV produceert;
-  - elke 15 s: stap = 0,6 x gemiddelde fout, begrensd op +400 / -1000 W;
-    doel = doel + stap, begrensd op 0 .. max; uitvoer 0 onder 200 W, anders
-    afgerond op 10 W.
+Works like the Node-RED flow 'Solar over prod (AVG)':
+  - every 3 s: error = export - import (W), only while the PV produces;
+  - every 15 s: step = 0.6 x average error, limited to +400 / -1000 W;
+    target = target + step, limited to 0 .. max; output 0 below 200 W, otherwise
+    rounded to 10 W.
 """
 from __future__ import annotations
 
@@ -16,12 +16,12 @@ GAIN = 0.6
 MAX_STEP_UP = 400
 MAX_STEP_DOWN = 1000
 ROUND_STEP = 10
-MIN_CHANGE_W = 50  # kleinere wijzigingen niet naar de accu sturen
+MIN_CHANGE_W = 50  # smaller changes are not sent to the battery
 
 
 @dataclass
 class SurplusRegulator:
-    """Integrerende regelaar: laadvermogen volgt het zonne-overschot."""
+    """Integrating regulator: the charge power follows the solar surplus."""
 
     min_out: float = 200
     max_out: float = 3500
@@ -31,11 +31,11 @@ class SurplusRegulator:
     last_step: float = 0.0
 
     def add_sample(self, error_w: float) -> None:
-        """Fout in W: positief = teruglevering (overschot)."""
+        """Error in W: positive = export (surplus)."""
         self.samples.append(error_w)
 
     def step(self) -> int:
-        """Eén regelstap (elke 15 s). Geeft het gewenste laadvermogen in W."""
+        """One control step (every 15 s). Returns the desired charge power in W."""
         if not self.samples:
             self.target = 0.0
             self.last_error = None
@@ -60,7 +60,7 @@ class SurplusRegulator:
         self.samples.clear()
 
 
-# ---------------------------------------------------------------- ontladen
+# ---------------------------------------------------------------- discharging
 DIS_SAMPLE_INTERVAL_S = 3
 DIS_CONTROL_INTERVAL_S = 20  # speed 4 (default, = Node-RED)
 DIS_GAIN = 0.25
@@ -94,12 +94,12 @@ DIS_STUCK_CYCLES = 5
 
 @dataclass
 class DischargeRegulator:
-    """Ontlaadvermogen volgt de netafname (afname naar 0), zoals de Node-RED-flow
+    """The discharge power follows the grid import (import towards 0), like the Node-RED flow
     'Calculate Battery discharge power':
-      - elke 3 s: fout = afname - teruglevering (W);
-      - elke 20 s: doel += 0,25 x gemiddelde fout, begrensd op 0 .. max;
-        5 cycli tegen een grens -> doel opnieuw gelijk aan de huidige accu-instelling;
-        uitvoer 0 onder het minimum (100 W), anders afgerond op 50 W.
+      - every 3 s: error = import - export (W);
+      - every 20 s: target += 0.25 x average error, limited to 0 .. max;
+        5 cycles against a limit -> target reset to the current battery setting;
+        output 0 below the minimum (100 W), otherwise rounded to 50 W.
     """
 
     min_out: float = 100
@@ -111,11 +111,11 @@ class DischargeRegulator:
     gain: float = DIS_GAIN
 
     def add_sample(self, error_w: float) -> None:
-        """Fout in W: positief = afname van het net (accu moet meer leveren)."""
+        """Error in W: positive = import from the grid (the battery must deliver more)."""
         self.samples.append(error_w)
 
     def step(self, current_setting: float | None = None) -> int | None:
-        """Eén regelstap (elke 20 s). None = geen metingen (niets veranderen)."""
+        """One control step (every 20 s). None = no measurements (change nothing)."""
         if not self.samples:
             return None
         avg = sum(self.samples) / len(self.samples)

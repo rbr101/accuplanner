@@ -1,19 +1,19 @@
-"""Planningslogica voor de accu (geen Home Assistant-imports, los te testen).
+"""Planning logic for the battery (no Home Assistant imports, testable on its own).
 
-Werkwijze: dynamische programmering over de accu-inhoud (stappen van 0,05 kWh).
-Per kwartier kiest de planner laden, niets of ontladen zo dat de totale
-energierekening tot het einde van de bekende prijzen minimaal is:
-  - laden kost inkoopprijs / rendement per kWh in de accu;
-  - ontladen voor eigen verbruik bespaart de inkoopprijs, terugleveren levert de
-    verkoopprijs op (alleen als er een verkoopsensor is); elke kWh uit de accu
-    kost afschrijving + ontlaadmarge;
-  - energie die aan het eind nog in de accu zit, is waard wat het zou kosten om
-    haar in de goedkoopste kwartieren opnieuw te laden.
-Doordat de hele horizon in één keer wordt bekeken, laadt de accu overdag alleen
-wat nodig is als 's nachts goedkoper geladen kan worden.
+Method: dynamic programming over the battery content (steps of 0.05 kWh).
+For every quarter the planner chooses charge, nothing or discharge so that the total
+energy bill until the end of the known prices is minimal:
+  - charging costs purchase price / efficiency per kWh in the battery;
+  - discharging to own consumption saves the purchase price, exporting yields the
+    feed-in price (only in quarters above the sell price); every kWh out of the battery
+    costs wear + discharge margin;
+  - energy still in the battery at the end is worth what it would cost to recharge
+    it in the cheapest quarters.
+Because the whole horizon is considered at once, the battery only charges during the day
+what is needed if charging is cheaper at night.
 
-De ontlaadprijs is de waarde van 1 kWh in de accu (wat die later nog bespaart of
-wat terugladen kost) + afschrijving + marge: daarboven wordt ontladen.
+The discharge price is the value of 1 kWh in the battery (what it still saves later or
+what recharging costs) + wear + margin: above it the battery discharges.
 """
 from __future__ import annotations
 
@@ -26,21 +26,21 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, tzinfo
 from typing import Any
 
-Q = 900  # seconden per kwartier
+Q = 900  # seconds per quarter
 EPS = 1e-6
-HISTORY_QUARTERS = 96  # 24 uur historie in de grafiekreeks
+HISTORY_QUARTERS = 96  # 24 hours of history in the chart series
 STEP = 0.05  # kWh per rekenstap
 
 
 def q_start(ts: float) -> int:
-    """Begin van het kwartier (epoch seconden)."""
+    """Start of the quarter (epoch seconds)."""
     return int(ts // Q * Q)
 
 
 # ---------------------------------------------------------------- profiel
 @dataclass
 class Profile:
-    """Verbruiksprofiel: blokken (van uur, tot uur, kW) en een restwaarde."""
+    """Consumption profile: blocks (from hour, to hour, kW) and a rest value."""
 
     blocks: list[tuple[float, float, float]] = field(default_factory=list)
     rest: float = 0.0
@@ -51,7 +51,7 @@ _REST = re.compile(r"^(\*|rest)\s*=\s*([\d.,]+)$", re.IGNORECASE)
 
 
 def parse_profile(text: str | None) -> tuple[Profile, list[str]]:
-    """Parse '07-10=1.5; 17:30-19=2.5; 22-07=1.0; *=0.4'. Geeft (profiel, fouten)."""
+    """Parse '07-10=1.5; 17:30-19=2.5; 22-07=1.0; *=0.4'. Returns (profile, errors)."""
     prof = Profile()
     errors: list[str] = []
     for part in re.split(r"[;\n|]", text or ""):
@@ -76,7 +76,7 @@ def parse_profile(text: str | None) -> tuple[Profile, list[str]]:
 
 
 def profile_kw(prof: Profile, local: datetime) -> float:
-    """Verwacht verbruik (kW) op een lokaal tijdstip."""
+    """Expected consumption (kW) at a local time."""
     h = local.hour + local.minute / 60
     for start, end, kw in prof.blocks:
         hit = (start <= h < end) if start < end else (h >= start or h < end)
@@ -125,18 +125,18 @@ def _eur(entry: dict) -> float | None:
     else:
         return None
     if abs(val) > 1000:
-        return val / 1e7  # Zonneplan-eenheden
+        return val / 1e7  # Zonneplan units
     if abs(val) > 5:
         return val / 100  # cent/kWh
     return val  # EUR/kWh
 
 
 def read_prices(attributes: dict, tz: tzinfo) -> dict[int, float]:
-    """Kwartierprijzen (EUR/kWh) uit de attributen van een prijssensor.
+    """Quarter-hour prices (EUR/kWh) from the attributes of a price sensor.
 
-    Ondersteunt Zonneplan (forecast) en generieke lijsten met start/end +
+    Supports Zonneplan (forecast) and generic lists with start/end +
     price/value (Nordpool raw_today/raw_tomorrow, EnergyZero, Tibber, ...).
-    Uurprijzen worden in kwartieren gesplitst.
+    Hourly prices are split into quarters.
     """
     out: dict[int, float] = {}
     for val in attributes.values():
@@ -159,18 +159,18 @@ def read_prices(attributes: dict, tz: tzinfo) -> dict[int, float]:
     return out
 
 
-# ---------------------------------------------------------------- kostprijs
+# ---------------------------------------------------------------- stored energy cost
 @dataclass
 class CostState:
-    """Gewogen gemiddelde kostprijs (EUR per kWh IN de accu).
+    """Weighted average stored energy cost (EUR per kWh IN the battery).
 
-    Bij elke SOC-stijging wordt de energie toegevoegd tegen de kostprijs van dat
-    moment; ontladen verandert het gemiddelde niet.
+    On every SOC rise the energy is added at the cost of that moment;
+    discharging does not change the average.
     """
 
     avg: float | None = None
     kwh: float | None = None
-    t: float | None = None  # tijdstip van de laatst verwerkte stand
+    t: float | None = None  # time of the last processed state
     source: str = "none"  # history / live / manual
 
     def step(
@@ -180,13 +180,13 @@ class CostState:
         unit_cost_fn: Callable[[float, float, float], float | None],
         value_fn: Callable[[float], float | None] | None = None,
     ) -> tuple[float, float] | None:
-        """Verwerk een nieuwe accu-inhoud e (kWh) op tijdstip ts.
+        """Process a new battery content e (kWh) at time ts.
 
-        unit_cost_fn(delta_kwh, uren, midden_tijdstip) geeft de kostprijs per kWh in
-        de accu voor een stijging (None = onbekend, niet meetellen).
-        value_fn(tijdstip) geeft wat een kWh uit de accu op dat moment waard is
-        (de inkoopprijs). Bij ontladen geeft step (besparing EUR, kWh) terug:
-        kWh x (waarde - kostprijs).
+        unit_cost_fn(delta_kwh, hours, mid_time) returns the cost per kWh in the
+        battery for a rise (None = unknown, not counted).
+        value_fn(time) returns what a kWh out of the battery is worth at that moment
+        (the purchase price). When discharging, step returns (savings EUR, kWh):
+        kWh x (value - cost).
         """
         result = None
         if self.kwh is not None and self.t is not None and ts > self.t:
@@ -224,7 +224,7 @@ def interval_price(value_fn: Callable[[float], float | None], t0: float, t1: flo
 
 @dataclass
 class SavingsLedger:
-    """Werkelijke besparing per kalenderdag: {"2026-10-26": [eur, kwh_uit]}."""
+    """Actual savings per calendar day: {"2026-10-26": [eur, kwh_out]}."""
 
     days: dict[str, list[float]] = field(default_factory=dict)
     total: float = 0.0
@@ -277,10 +277,10 @@ class SavingsLedger:
 def charge_unit_cost(
     delta_kwh: float, hours: float, price: float | None, eff: float, pv_w: float | None, solar_cost: float
 ) -> float | None:
-    """Kostprijs per kWh in de accu voor een SOC-stijging.
+    """Cost per kWh in the battery for a SOC rise.
 
-    Zonder PV-meting telt alles als netstroom (inkoopprijs / rendement). Met PV-meting
-    telt het deel van het laadvermogen dat de PV levert als zonne-energie.
+    Without a PV measurement everything counts as grid power (purchase price / efficiency).
+    With a PV measurement the part of the charge power the PV delivers counts as solar energy.
     """
     if price is None:
         return None
@@ -293,7 +293,7 @@ def charge_unit_cost(
 
 
 class StepSeries:
-    """Tijdreeks met 'laatste waarde op of voor t'-opzoeking."""
+    """Time series with 'last value at or before t' lookup."""
 
     def __init__(self, points: list[tuple[float, float]]) -> None:
         points = sorted(points)
@@ -306,7 +306,7 @@ class StepSeries:
 
 
 def price_value(raw: float) -> float:
-    """Zet een prijs om naar EUR/kWh (Zonneplan-eenheden, centen of euro)."""
+    """Convert a price to EUR/kWh (Zonneplan units, cents or euros)."""
     if abs(raw) > 1000:
         return raw / 1e7
     if abs(raw) > 5:
@@ -322,7 +322,7 @@ def reconstruct_cost(
     ledger: SavingsLedger | None = None,
     tz: tzinfo | None = None,
 ) -> CostState:
-    """Bereken kostprijs (en optioneel de besparing per dag) uit het SOC-verloop."""
+    """Calculate the stored energy cost (and optionally the savings per day) from the SOC history."""
     st = CostState()
     for ts, soc in sorted(soc_points):
         saved = st.step(capacity * min(100.0, max(0.0, soc)) / 100, ts, unit_cost_fn, value_fn)
@@ -335,16 +335,17 @@ def reconstruct_cost(
 # ---------------------------------------------------------------- planning
 @dataclass
 class Settings:
-    """Instellingen voor de planning."""
+    """Settings for the planning."""
 
     efficiency: float = 0.85
-    wear_ct: float = 5.0  # slijtage & ontlaadmarge per kWh uit de accu
+    wear_ct: float = 5.0  # wear & discharge margin per kWh out of the battery
     charge_w: float = 3300
     discharge_w: float = 3500
     min_soc: float = 5
     max_soc: float = 100
     allow_export: bool = False
-    profit_pct: float = 20.0
+    profit_pct: float = 20.0  # minimum sell profit in % (0 = not used)
+    profit_ct: float = 0.0  # minimum sell profit in ct/kWh (0 = not used); with both, the higher sell price
     sell_w: float = 3500  # power when selling at full power (Battery discharge settings)
     sell_on_value: bool = True  # sell price from the replacement value instead of the stored energy cost
     self_margin_ct: float = 10.0  # selling must beat using the energy in the house later by this much
@@ -392,7 +393,7 @@ def plan(
     avg_cost: float | None,
     sell_prices: dict[int, float] | None = None,
 ) -> dict[str, Any]:
-    """Maak de planning. Geeft een dict met resultaten."""
+    """Make the plan. Returns a dict with the results."""
     eff = min(1.0, max(0.5, s.efficiency))
     extra = s.wear_ct / 100
     e0 = capacity * min(100.0, max(0.0, soc)) / 100
@@ -407,7 +408,7 @@ def plan(
         prof = profile_weekend if profile_weekend and lt.weekday() >= 5 else profile
         return profile_kw(prof, lt)
 
-    # aaneengesloten kwartieren vanaf nu (stopt bij het eerste gat)
+    # consecutive quarters from now (stops at the first gap)
     slots: list[Slot] = []
     t = q_start(now)
     while t in prices:
@@ -440,19 +441,26 @@ def plan(
     n = len(slots)
 
     cost = avg_cost if avg_cost is not None else min(sl.price / eff for sl in slots[:nk])
-    # verkoopprijs: (kostprijs accu-inhoud + slijtage) x (1 + winst%); terugleveren alleen daarboven.
-    # De kostprijs is per kWh IN de accu en bevat het laadrendement al (inkoopprijs / rendement).
+    # sell price: (base + wear) x (1 + profit %) and/or + profit ct; export only above it.
+    # The stored energy cost is per kWh IN the battery and already includes the charge efficiency.
     markup = 1 + s.profit_pct / 100
-    fixed_sell = (cost + extra) * markup
+
+    def sell_min(base: float) -> float:
+        """Minimum sell price for a base (per kWh): + wear, then + profit % and/or + profit ct (higher one)."""
+        b = base + extra
+        options = ([b * markup] if s.profit_pct > 0 else []) + ([b + s.profit_ct / 100] if s.profit_ct > 0 else [])
+        return max(options) if options else b
+
+    fixed_sell = sell_min(cost)
     keep = s.self_margin_ct / 100  # own use first: selling must beat later own use by this much
 
-    # ---- rekenrooster
+    # ---- grid of battery steps
     kmax = max(1, round(emax / STEP))
     kmin = min(int(np.ceil(emin / STEP - 1e-9)), kmax)
     k0 = min(kmax, max(0, round(e0 / STEP)))
     ks_all = np.arange(kmax + 1)
 
-    # eindwaarde: k-de kWh van boven = goedkoopste terugladen (afnemende waarde naar boven).
+    # end value: the k-th kWh from the top = cheapest recharge (value decreasing towards full).
     # Recharging is possible in the remaining known quarters and, with estimate_after, in the
     # ESTIMATE_H hours after the known prices, estimated from the same quarter 1 (or 2) days earlier.
     # The estimates are only used for this valuation, never to plan charging.
@@ -463,14 +471,14 @@ def plan(
     refill = sorted((p / eff, kwh) for p, kwh in refill_slots)
     unit_val = np.empty(kmax + 1)
     cum, idx = 0.0, 0
-    for k in range(kmax, 0, -1):  # van vol naar leeg
+    for k in range(kmax, 0, -1):  # from full to empty
         pos = (kmax - k + 0.5) * STEP
         while idx < len(refill) - 1 and pos >= cum + refill[idx][1]:
             cum += refill[idx][1]
             idx += 1
         unit_val[k] = refill[idx][0]
     unit_val[0] = 0.0
-    V = -np.cumsum(unit_val) * STEP  # V[k] = -(waarde in EUR van k stappen inhoud)
+    V = -np.cumsum(unit_val) * STEP  # V[k] = -(value in EUR of k steps of content)
 
     V_end = V
     INF = 1e18
@@ -498,10 +506,10 @@ def plan(
                 out_steps = max(load_steps, int(sell_out / STEP + 1e-9))
             else:
                 out_steps = load_steps
-            # opbrengst per ontlaadstap: eerst eigen verbruik (inkoopprijs), daarna terugleveren
+            # yield per discharge step: own consumption first (purchase price), then export
             gains = [sl.price - extra if u < load_steps else sl.sell - extra - keep for u in range(out_steps)]
             gain_cum = np.concatenate(([0.0], np.cumsum(gains) * STEP))
-            charge_step = STEP / eff * sl.price + 1e-7  # klein extraatje: bij gelijke kosten niet laden
+            charge_step = STEP / eff * sl.price + 1e-7  # tiny extra: do not charge at equal cost
 
             best = V.copy()
             pol = np.zeros(kmax + 1, dtype=np.int16)
@@ -529,7 +537,7 @@ def plan(
         for i in range(n):
             k = int(k + policy[i][k])
             path.append(k)
-        # ontlaaddrempel: waarde van de volgende kWh op het geplande pad + afschrijving + marge
+        # discharge threshold: value of the next kWh on the planned path + wear + margin
         thr: list[float] = []
         for i in range(n):
             kk = path[i + 1] + 1 if path[i + 1] < path[i] else path[i + 1]
@@ -542,10 +550,8 @@ def plan(
     # costs, recomputed with every plan) or the stored energy cost. Whether selling beats using the
     # energy in the house later is decided by the optimiser (own-use margin), not by this percentage.
     path, load_steps_of, thresholds = solve()
-    if s.sell_on_value:
-        sell_thr = [thresholds[0] * markup] * n
-    else:
-        sell_thr = [fixed_sell] * n
+    sell_base = (thresholds[0] if s.sell_on_value else cost + extra)  # base + wear, before the profit
+    sell_thr = [sell_min(sell_base - extra)] * n
     # ---- pass 2, selling allowed in the known quarters above the sell price. The optimiser picks the
     # quarters that pay most and sells a kWh only when feed-in price - wear - keep beats using it in
     # the house later (or keeping it), so the house is not left buying expensive power after a sale.
@@ -558,9 +564,9 @@ def plan(
         if allowed:
             path, load_steps_of, thresholds = solve()
 
-    c_in = [0.0] * n  # kWh erbij in de accu
-    d_out = [0.0] * n  # kWh uit de accu
-    export = [0.0] * n  # waarvan teruggeleverd
+    c_in = [0.0] * n  # kWh into the battery
+    d_out = [0.0] * n  # kWh out of the battery
+    export = [0.0] * n  # of which exported
     for i in range(n):
         d = path[i + 1] - path[i]
         if d > 0:
@@ -571,13 +577,12 @@ def plan(
                 export[i] = max(0.0, d_out[i] - slots[i].load)
 
     sell_price = sell_thr[0]
-    sell_base = sell_price / markup
     level = [e0] + [0.0] * n
     for i in range(n):
         level[i + 1] = level[i] + c_in[i] - d_out[i]
     level = [min(emax, max(0.0, lv)) for lv in level]
 
-    # ---- nu
+    # ---- now
     cur = slots[0]
     if c_in[0] > 0.001:
         mode = "charge"
@@ -588,7 +593,7 @@ def plan(
     charge_w = round(min(s.charge_w, c_in[0] / eff / cur.hours * 1000)) if mode == "charge" else 0
     discharge_w = round(min(s.discharge_w, d_out[0] / cur.hours * 1000)) if mode == "discharge" else 0
 
-    # verstreken kwartieren (alleen voor de grafiek)
+    # past quarters (only for the chart)
     past: list[int] = []
     t = q_start(now) - Q
     while t in prices and len(past) < HISTORY_QUARTERS:
@@ -596,7 +601,7 @@ def plan(
         t -= Q
     past.reverse()
 
-    # ---- samenvatting
+    # ---- summary
     today = local(now).date()
 
     def fmt(ts: float) -> str:
@@ -666,8 +671,8 @@ def plan(
     export_rev = sum(e * (sl.quote or 0) for e, sl in zip(export, slots))
     revenue = avoided + export_rev
     load_total = sum(sl.load for sl in slots)
-    # verwachte besparing tot het einde van de horizon: opbrengst (vermeden inkoop +
-    # teruglevering) - laadkosten, gecorrigeerd voor meer/minder inhoud aan het eind
+    # expected savings until the end of the horizon: revenue (avoided purchase +
+    # export) - charging cost, corrected for more/less content at the end
     stock_delta = level[n] - e0
     expected_savings = revenue - grid_cost + stock_delta * cost
     expected_wear = out_kwh * s.wear_ct / 100
@@ -779,14 +784,25 @@ def plan(
         "icon": "💶", "title": f"Discharge price now: €{discharge_price:.3f}/kWh",
         "sub": f"€{value_now:.3f} value + {s.wear_ct:g} ct wear cost & discharge margin",
     })
+    base_txt = (f"€{sell_base - extra:.3f} stored energy value (cost of recharging later)" if s.sell_on_value
+                else f"€{cost:.3f} stored energy cost incl. {eff * 100:.0f}% efficiency")
+    pct_txt = f"× {markup:.2f} (profit {s.profit_pct:g}%)"
+    ct_txt = f"+ {s.profit_ct:g} ct profit"
+    if s.profit_pct > 0 and s.profit_ct > 0:
+        how = f"{pct_txt} or {ct_txt}, whichever is higher"
+    elif s.profit_pct > 0:
+        how = pct_txt
+    elif s.profit_ct > 0:
+        how = ct_txt
+    else:
+        how = "no minimum profit (profit % and profit ct are both 0)"
     report.append({
         "icon": "💰", "title": f"Sell price: €{sell_price:.3f}/kWh",
-        "sub": (f"(€{value_now:.3f} stored energy value (cost of recharging later) + {s.wear_ct:g} ct wear cost & discharge margin) × "
-                if s.sell_on_value else
-                f"(€{cost:.3f} stored energy cost incl. {eff * 100:.0f}% efficiency + {s.wear_ct:g} ct wear cost & discharge margin) × ")
-               + f"{markup:.2f}, profit {s.profit_pct:g}%"
-               + (f"; sells in the best quarters above it, only when that beats own use later by {s.self_margin_ct:g} ct"
-                  if s.allow_export else " — selling is off"),
+        "sub": f"({base_txt} + {s.wear_ct:g} ct wear cost & discharge margin) {how}. "
+               + ("Below this price the battery never sells; above it, it sells at full power in the best-paying "
+                  f"quarters, only when that beats using the energy in the house later by {s.self_margin_ct:g} ct. "
+                  "Set with Minimum sell profit (% or ct; 0 = not used) and Own use before selling"
+                  if s.allow_export else "Selling is off"),
     })
 
     # plain text (same content)
@@ -827,6 +843,7 @@ def plan(
         "sell_base": round(sell_base, 4),
         "sell_on_value": s.sell_on_value,
         "profit_pct": s.profit_pct,
+        "profit_ct": s.profit_ct,
         "allow_export": s.allow_export,
         "cost": round(cost, 4),
         "stored_kwh": round(e0, 3),
@@ -845,7 +862,7 @@ def plan(
         "report": report,
         "soc_steps": soc_steps,
         "text": "\n".join(lines),
-        # Per kwartier vanaf 'start'; de eerste 'now' kwartieren zijn verleden (alleen prijs).
+        # Per quarter from 'start'; the first 'now' quarters are the past (price only).
         "series": {
             "start": iso(past[0] if past else slots[0].start),
             "now": len(past),

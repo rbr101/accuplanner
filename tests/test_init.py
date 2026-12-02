@@ -114,6 +114,20 @@ async def test_reaction_speed_number(hass):
     assert entry.options["discharge_speed"] == 8
 
 
+async def test_sell_profit_numbers(hass):
+    entry = await _setup(hass)
+    coordinator = entry.runtime_data
+    ent_reg = er.async_get(hass)
+    for key, value in (("profit_ct", 12.5), ("profit_pct", 0), ("sell_self_margin", 15)):
+        number = ent_reg.async_get_entity_id("number", DOMAIN, f"{entry.entry_id}_{key}")
+        assert number, key
+        await hass.services.async_call("number", "set_value", {"entity_id": number, "value": value}, blocking=True)
+        await hass.async_block_till_done()
+        assert float(hass.states.get(number).state) == value
+        assert entry.options[key] == value
+    assert entry.runtime_data is coordinator  # no reload
+
+
 async def test_keeps_working_without_price_sensor(hass):
     entry = await _setup(hass)
     coordinator = entry.runtime_data

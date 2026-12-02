@@ -1,4 +1,4 @@
-"""Accu Planner: plant laden/ontladen van een thuisaccu op kwartierprijzen."""
+"""Accu Planner: plans charging/discharging of a home battery on quarter-hour prices."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -32,7 +32,7 @@ CARD_URL = f"/{DOMAIN}/accu-planner-card.js"
 
 
 async def _async_register_card(hass: HomeAssistant) -> None:
-    """Maak de dashboardkaart (custom:accu-planner-card) beschikbaar."""
+    """Make the dashboard card (custom:accu-planner-card) available."""
     path = Path(__file__).parent / "frontend" / "accu-planner-card.js"
     await hass.http.async_register_static_paths([StaticPathConfig(CARD_URL, str(path), False)])
     if "frontend" not in hass.config.components:
@@ -42,7 +42,7 @@ async def _async_register_card(hass: HomeAssistant) -> None:
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    """Registreer de service en de dashboardkaart."""
+    """Register the service and the dashboard card."""
     await _async_register_card(hass)
 
     async def _set_cost_price(call: ServiceCall) -> None:
@@ -86,7 +86,7 @@ async def async_migrate_entry(hass: HomeAssistant, entry: AccuPlannerConfigEntry
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: AccuPlannerConfigEntry) -> bool:
-    """Zet een Accu Planner-instantie op."""
+    """Set up an Accu Planner instance."""
     coordinator = AccuPlannerCoordinator(hass, entry)
     await coordinator.async_load()
     await coordinator.async_config_entry_first_refresh()
@@ -108,6 +108,6 @@ async def _async_reload(hass: HomeAssistant, entry: AccuPlannerConfigEntry) -> N
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: AccuPlannerConfigEntry) -> bool:
-    """Verwijder een instantie."""
+    """Unload an instance."""
     await entry.runtime_data.async_flush()
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
