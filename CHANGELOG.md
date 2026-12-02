@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.21.0] - 2026-12-02
+
+### Added
+- **Minimum sell profit as an amount** (ct/kWh) next to the percentage: sell price = base + wear + amount. Set either one to 0 to leave it out; with both, the higher sell price applies.
+- **Minimum sell profit (%)**, **Minimum sell profit (ct)** and **Own use before selling** can be changed on the device page (Controls), like the discharge reaction speed.
+- The *Sell price* row in the Charge plan card explains how the sell price is made up and what happens above it. Sell price sensor attribute `profit_ct`.
+
+### Changed
+- **Everything in English:** the Dutch translation is removed, so the settings, entities and dialogs are in English whatever the Home Assistant language. All code comments are in English.
+
 ## [1.20.0] - 2026-12-02
 
 ### Changed

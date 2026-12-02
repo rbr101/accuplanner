@@ -1,4 +1,4 @@
-"""Config flow en opties voor Accu Planner."""
+"""Config flow and options for Accu Planner."""
 from __future__ import annotations
 
 from typing import Any
@@ -48,6 +48,7 @@ from .const import (
     CONF_CTRL_POWER_ENTITY,
     CONF_CTRL_SAFE_ON_OFF,
     CONF_PROFIT_PCT,
+    CONF_PROFIT_CT,
     CONF_SELF_MARGIN,
     CONF_ESTIMATE_AFTER,
     CONF_SELL_ON_VALUE,
@@ -107,6 +108,7 @@ def _schema(cur: dict[str, Any], with_name: bool) -> vol.Schema:
             vol.Required(CONF_MIN_SOC, default=d[CONF_MIN_SOC]): _num(0, 100, 1, "%"),
             vol.Required(CONF_MAX_SOC, default=d[CONF_MAX_SOC]): _num(1, 100, 1, "%"),
             vol.Required(CONF_PROFIT_PCT, default=d[CONF_PROFIT_PCT]): _num(0, 500, 1, "%"),
+            vol.Required(CONF_PROFIT_CT, default=d[CONF_PROFIT_CT]): _num(0, 200, 0.5, "ct/kWh"),
             vol.Required(CONF_SELF_MARGIN, default=d[CONF_SELF_MARGIN]): _num(0, 100, 0.5, "ct/kWh"),
             vol.Required(CONF_SELL_ON_VALUE, default=d[CONF_SELL_ON_VALUE]): BooleanSelector(),
             vol.Required(CONF_ESTIMATE_AFTER, default=d[CONF_ESTIMATE_AFTER]): BooleanSelector(),

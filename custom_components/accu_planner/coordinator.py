@@ -1,4 +1,4 @@
-"""DataUpdateCoordinator voor Accu Planner."""
+"""DataUpdateCoordinator for Accu Planner."""
 from __future__ import annotations
 
 from dataclasses import asdict
@@ -20,6 +20,7 @@ from .const import (
     CONF_DIS_SELL_ENABLED,
     CONF_DIS_SELL_POWER,
     CONF_PROFIT_PCT,
+    CONF_PROFIT_CT,
     CONF_SELF_MARGIN,
     CONF_ESTIMATE_AFTER,
     CONF_SELL_ON_VALUE,
@@ -59,14 +60,14 @@ from .planner import (
 _LOGGER = logging.getLogger(__name__)
 
 COST_HISTORY_DAYS = 7
-STORE_FORMAT = 2  # opgeslagen kostprijzen van oudere versies worden genegeerd
-HISTORY_KEEP_S = 26 * 3600  # prijzen en kwartierlog zo lang bewaren (grafiek toont max 24 uur terug)
+STORE_FORMAT = 2  # stored costs of older versions are ignored
+HISTORY_KEEP_S = 26 * 3600  # keep prices and the quarter log this long (the chart shows up to 24 hours back)
 
 type AccuPlannerConfigEntry = ConfigEntry["AccuPlannerCoordinator"]
 
 
 class AccuPlannerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
-    """Berekent periodiek (en bij SOC-/prijswijziging) de planning."""
+    """Calculates the plan periodically (and on SOC/price changes)."""
 
     config_entry: AccuPlannerConfigEntry
 
@@ -85,8 +86,8 @@ class AccuPlannerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.last_capacity: float | None = None
         self._was_supplying = True
         self.last_saving: dict[str, Any] | None = None
-        self.price_cache: dict[int, float] = {}  # eerdere kwartierprijzen (de sensor toont alleen vandaag/morgen)
-        self.quarter_log: dict[int, dict[str, Any]] = {}  # per verstreken kwartier: plan, gemeten SOC, drempel
+        self.price_cache: dict[int, float] = {}  # earlier quarter prices (the sensor only shows today/tomorrow)
+        self.quarter_log: dict[int, dict[str, Any]] = {}  # per past quarter: plan, measured SOC, threshold
         self._reconstructed = False
         self.executor = None  # PlanExecutor, gezet in __init__
         self._store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}")
@@ -105,7 +106,7 @@ class AccuPlannerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             await self.async_request_refresh()
 
     async def async_load(self) -> None:
-        """Laad de bewaarde kostprijs (alleen in het huidige formaat) en de besparing per dag."""
+        """Load the stored energy cost (current format only) and the savings per day."""
         data = await self._store.async_load() or {}
         if data.get("format") == STORE_FORMAT:
             self.cost = CostState(
@@ -122,7 +123,7 @@ class AccuPlannerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     @callback
     def async_start_listeners(self) -> None:
-        """Herbereken direct als SOC of prijzen veranderen (debounced)."""
+        """Recalculate right away when SOC or prices change (debounced)."""
         entities = [self.conf[CONF_SOC_SENSOR], self.conf[CONF_PRICE_SENSOR]]
         if self.conf.get(CONF_SELL_PRICE_SENSOR):
             entities.append(self.conf[CONF_SELL_PRICE_SENSOR])
@@ -133,7 +134,7 @@ class AccuPlannerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         self.config_entry.async_on_unload(async_track_state_change_event(self.hass, entities, _changed))
 
-        # bij elk nieuw kwartier direct opnieuw plannen (de uitvoering volgt dan meteen)
+        # replan at every new quarter (the execution then follows right away)
         @callback
         def _quarter(_now) -> None:
             self.hass.async_create_task(self.async_request_refresh())
@@ -143,7 +144,7 @@ class AccuPlannerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
 
     async def async_set_cost_price(self, cost_ct: float) -> None:
-        """Zet de kostprijs van de accu-inhoud handmatig (cent per kWh)."""
+        """Set the stored energy cost manually (cents per kWh)."""
         self.cost.avg = cost_ct / 100
         self.cost.source = "manual"
         self._save()
@@ -164,15 +165,15 @@ class AccuPlannerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._store.async_delay_save(self._store_data, 30)
 
     async def async_flush(self) -> None:
-        """Direct opslaan (bij herladen/verwijderen), zodat er niets verloren gaat."""
+        """Save right away (on reload/removal), so nothing is lost."""
         await self._store.async_save(self._store_data())
 
-    # ------------------------------------------------------------ kostprijs
+    # ------------------------------------------------------------ stored energy cost
     def _pv_watts(self, value: float, unit: str | None) -> float:
         return value * 1000 if (unit or "").lower() == "kw" else value
 
     def _unit_cost_fn(self, price_at, pv_at):
-        """Functie (delta_kwh, uren, tijdstip) -> kostprijs per kWh in de accu."""
+        """Function (delta_kwh, hours, timestamp) -> cost per kWh in the battery."""
         eff = float(self.conf[CONF_EFFICIENCY]) / 100
         solar = float(self.conf[CONF_SOLAR_COST]) / 100
 
@@ -182,7 +183,7 @@ class AccuPlannerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return fn
 
     async def _async_reconstruct_cost(self, capacity: float, prices: dict[int, float]) -> None:
-        """Kostprijs berekenen uit de recorder-historie (SOC, inkoopprijs, optioneel PV)."""
+        """Calculate the stored energy cost from the recorder history (SOC, purchase price, optional PV)."""
         if "recorder" not in self.hass.config.components:
             _LOGGER.info("Recorder not active; stored energy cost is tracked live from now on")
             return
@@ -220,7 +221,7 @@ class AccuPlannerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         price_series = StepSeries(points(price_id, price_value))
 
         def price_at(ts: float) -> float | None:
-            p = prices.get(q_start(ts))  # kwartierprijs uit de attributen (vandaag/morgen)
+            p = prices.get(q_start(ts))  # quarter price from the attributes (today/tomorrow)
             return p if p is not None else price_series.at(ts)
 
         pv_at = None
@@ -244,13 +245,13 @@ class AccuPlannerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             )
         if fill_ledger and ledger.days:
             self.ledger = ledger
-            # live verder vanaf de laatste historische stand (niets dubbel tellen)
+            # continue live from the last historical state (count nothing twice)
             self.cost.kwh, self.cost.t = result.kwh, result.t
             _LOGGER.info("Savings of %d days filled in from history: EUR %.2f", len(ledger.days), ledger.total)
         self._save()
 
     def _track_cost(self, e0: float, prices: dict[int, float], now_ts: float) -> None:
-        """Verwerk de SOC-verandering sinds de vorige run."""
+        """Process the SOC change since the previous run."""
         pv_at = None
         if pv_id := self.conf.get(CONF_PV_POWER_SENSOR):
             st = self.hass.states.get(pv_id)
@@ -262,7 +263,7 @@ class AccuPlannerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 pv_at = lambda ts: pv_w  # noqa: E731
         before = self.cost.avg
         if before is None and self.cost.kwh and self.cost.kwh > 0.05 and e0 - self.cost.kwh > 0.01 and prices:
-            # onbekende bestaande inhoud: laten meewegen tegen het goedkoopste terugladen
+            # unknown existing content: weigh it at the cheapest recharge
             self.cost.avg = min(prices.values()) / (float(self.conf[CONF_EFFICIENCY]) / 100)
         # a SOC drop only counts as savings while the battery supplies the house; while it holds (0 W),
         # charges or waits for solar the drop is standby consumption of the battery, not saved energy
@@ -285,17 +286,17 @@ class AccuPlannerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.cost.source = "live"
 
     def _log_quarter(self, result: dict[str, Any], soc: float, now_ts: float, cutoff: float) -> None:
-        """Onthoud per kwartier wat er gepland was, de SOC aan het begin en de drempel."""
+        """Remember per quarter what was planned, the SOC at the start and the threshold."""
         q = q_start(now_ts)
         series = result["series"]
         i = series["now"]
-        entry = self.quarter_log.setdefault(q, {"s": round(soc, 1)})  # SOC bij de eerste meting
+        entry = self.quarter_log.setdefault(q, {"s": round(soc, 1)})  # SOC at the first measurement
         act = series["plan"][i] if i < len(series["plan"]) else "-"
         if act != "-" or "a" not in entry:
-            entry["a"] = act  # een actie in dit kwartier blijft staan
+            entry["a"] = act  # an action in this quarter is kept
         entry["d"] = series["threshold"][i]
         self.quarter_log = {t: v for t, v in self.quarter_log.items() if t >= cutoff}
-        # verleden in de grafiekreeks invullen met wat er toen gepland was en de gemeten SOC
+        # fill the past in the chart series with what was planned then and the measured SOC
         start = datetime.fromisoformat(series["start"]).timestamp()
         for k in range(i):
             log = self.quarter_log.get(int(start) + k * 900)
@@ -392,6 +393,7 @@ class AccuPlannerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             # export is planned only when discharge control will actually sell
             allow_export=bool(c[CONF_DIS_ENABLED] and c[CONF_DIS_SELL_ENABLED]),
             profit_pct=float(c[CONF_PROFIT_PCT]),
+            profit_ct=float(c[CONF_PROFIT_CT]),
             self_margin_ct=float(c[CONF_SELF_MARGIN]),
             sell_on_value=bool(c[CONF_SELL_ON_VALUE]),
             estimate_after=bool(c[CONF_ESTIMATE_AFTER]),
@@ -404,7 +406,7 @@ class AccuPlannerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._reconstructed = True
             try:
                 await self._async_reconstruct_cost(capacity, prices)
-            except Exception:  # noqa: BLE001 - historie is een extraatje, nooit fataal
+            except Exception:  # noqa: BLE001 - history is a bonus, never fatal
                 _LOGGER.exception("Calculating stored energy cost from history failed")
         self._track_cost(e0, prices, now_ts)
 

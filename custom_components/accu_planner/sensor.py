@@ -1,4 +1,4 @@
-"""Sensoren voor Accu Planner."""
+"""Sensors for Accu Planner."""
 from __future__ import annotations
 
 from collections.abc import Callable
@@ -25,7 +25,7 @@ EUR_KWH = f"{CURRENCY_EURO}/{UnitOfEnergy.KILO_WATT_HOUR}"
 
 @dataclass(frozen=True, kw_only=True)
 class AccuSensorDescription(SensorEntityDescription):
-    """Beschrijving met value- en attribuutfunctie."""
+    """Description with a value and an attribute function."""
 
     value_fn: Callable[[dict[str, Any]], Any]
     attrs_fn: Callable[[dict[str, Any]], dict[str, Any]] | None = None
@@ -83,7 +83,7 @@ SENSORS: tuple[AccuSensorDescription, ...] = (
         suggested_display_precision=3,
         value_fn=lambda d: d["sell_price"],
         attrs_fn=lambda d: {
-            "profit_pct": d["profit_pct"], "allow_export": d["allow_export"], "cost": d["cost"], "base": d["sell_base"],
+            "profit_pct": d["profit_pct"], "profit_ct": d["profit_ct"], "allow_export": d["allow_export"], "cost": d["cost"], "base": d["sell_base"],
         },
     ),
     AccuSensorDescription(
@@ -146,10 +146,10 @@ async def async_setup_entry(
 
 
 class AccuSensor(CoordinatorEntity[AccuPlannerCoordinator], SensorEntity):
-    """Een sensor die een waarde uit de planning toont."""
+    """A sensor that shows a value from the plan."""
 
     _attr_has_entity_name = True
-    # grote attributen niet in de recorder (16 kB-grens)
+    # large attributes are not recorded (16 kB limit)
     _unrecorded_attributes = frozenset(
         {"series", "text", "report", "soc_steps", "charge_ranges", "discharge_ranges"}
     )

@@ -1,4 +1,4 @@
-"""Laat de accu het plan uitvoeren via een modus-select en een vermogens-number."""
+"""Let the battery execute the plan via a mode select and a power number."""
 from __future__ import annotations
 
 import asyncio
@@ -59,24 +59,24 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 CHECK_INTERVAL = timedelta(minutes=1)
-STALE_AFTER = timedelta(minutes=20)
-DIS_KEEP_TARGET_S = 600  # regelaar onthoudt zijn ontlaadvermogen zo lang na een onderbreking  # oudere planning -> veilige stand (ontladen)
-MODE_SETTLE_S = 0.5  # pauze tussen modus en vermogen (Node-RED gebruikte 100 ms)
+STALE_AFTER = timedelta(minutes=20)  # older plan -> safe state (discharge)
+DIS_KEEP_TARGET_S = 600  # the regulator keeps its discharge power this long after an interruption
+MODE_SETTLE_S = 0.5  # pause between mode and power (Node-RED used 100 ms)
 
 
 class PlanExecutor:
-    """Zet elke minuut (en na elke nieuwe planning) de accu in de gewenste stand.
+    """Every minute (and after every new plan) put the battery in the desired state.
 
-    Volgorde van voorrang:
-      1. laadvenster van de planner  -> laden (gepland of max vermogen)
-      1b. ontladen (Discharge settings aan, prijs > ontlaadprijs, SOC > min) -> ontladen
-         met het vermogen van de ontlaadregelaar; prijs > verkoopprijs -> max (verkopen).
-         Prijs <= ontlaadprijs en geen zonne-overschot -> vermogen 0 W
-      2. zonne-overschot (indien aan, prijs < ontlaadprijs) -> laden met het vermogen
-         van de overschotregelaar (0 W = vasthouden)
-      3. anders: met 'Ontladen aansturen' uit één keer terug naar de ontlaadstand en
-         daarna niets; met 'Ontladen aansturen' aan het plan (ontladen / vasthouden).
-    Er wordt alleen geschreven als de huidige stand afwijkt.
+    Order of priority:
+      1. charge window of the planner  -> charge (planned or max power)
+      1b. discharge (Discharge settings on, price > discharge price, SOC > min) -> discharge
+         at the power of the discharge regulator; planned sell quarter -> sell power (selling).
+         Price <= discharge price and no solar surplus -> power 0 W
+      2. solar surplus (if on, price < discharge price) -> charge at the power
+         of the surplus regulator (0 W = hold)
+      3. otherwise: with 'Control discharging' off, return to the discharge state once and
+         then do nothing; with 'Control discharging' on, the plan (discharge / hold).
+    Only written when the current state differs.
     """
 
     def __init__(self, hass: HomeAssistant, coordinator: AccuPlannerCoordinator) -> None:
@@ -101,7 +101,7 @@ class PlanExecutor:
             max_out=float(self._conf(CONF_DIS_MAX_POWER) or 3500),
         )
         self.discharge_status: str | None = None
-        self._dis_last_active = 0.0  # time.monotonic() van de laatste keer ontladen naar verbruik
+        self._dis_last_active = 0.0  # time.monotonic() of the last discharge to consumption
 
     # ------------------------------------------------------------ levenscyclus
     @callback
@@ -184,7 +184,7 @@ class PlanExecutor:
             await self.async_apply("switched off", force_mode="safe")
         self._notify()
 
-    # ------------------------------------------------------------ zonne-overschot
+    # ------------------------------------------------------------ solar surplus
     def _watts(self, entity_id: str | None) -> float | None:
         if not entity_id:
             return None
@@ -225,7 +225,7 @@ class PlanExecutor:
             )
         self._schedule("solar")
 
-    # ------------------------------------------------------------ ontladen
+    # ------------------------------------------------------------ discharging
     def _power_setting(self) -> float | None:
         st = self.hass.states.get(self._conf(CONF_CTRL_POWER_ENTITY) or "")
         try:
@@ -247,7 +247,7 @@ class PlanExecutor:
     @callback
     def _dis_control(self, _now=None) -> None:
         if not self.enabled or self.target != "dis":
-            # alleen regelen terwijl er naar verbruik ontladen wordt (doel blijft bewaard)
+            # only regulate while discharging to consumption (the target is kept)
             self.discharge.samples.clear()
             if self.enabled and self._discharge_mode():
                 self._schedule("discharge")
@@ -262,9 +262,9 @@ class PlanExecutor:
         self._schedule("discharge")
 
     def _seed_discharge(self, mode_entity: str | None) -> None:
-        """Begin bij het huidige ontlaadvermogen (zoals Node-RED), niet bij 0 W.
+        """Start from the current discharge power (like Node-RED), not from 0 W.
 
-        Alleen als de accu al op ontladen staat: in de laadstand is het getal een laadvermogen.
+        Only when the battery is already discharging: in the charge state the number is a charge power.
         """
         if mode_entity:
             st = self.hass.states.get(mode_entity)
@@ -279,7 +279,7 @@ class PlanExecutor:
         return (self.coordinator.data or {}).get(key)
 
     def _discharge_mode(self) -> str | None:
-        """'dis' / 'dis_sell' als er ontladen moet worden, anders None."""
+        """'dis' / 'dis_sell' when the battery should discharge, otherwise None."""
         if not self._conf(CONF_DIS_ENABLED):
             return None
         price, thr = self._price("price_now"), self._price("discharge_price")
@@ -287,7 +287,7 @@ class PlanExecutor:
             return None
         # selling follows the plan: only in the quarters the planner picked as the best to sell
         sell_now = bool(self._conf(CONF_DIS_SELL_ENABLED) and self._price("sell_now"))
-        # hysterese: eenmaal aan het ontladen pas stoppen als de prijs duidelijk onder de drempel zakt
+        # hysteresis: once discharging, only stop when the price drops clearly below the threshold
         hyst = float(self._conf(CONF_DIS_HYSTERESIS) or 0) / 100
         discharging = self.target in ("dis", "dis_sell")
         if not sell_now and not (price >= thr - hyst if discharging else price > thr):
@@ -317,7 +317,7 @@ class PlanExecutor:
         return False
 
     def _solar_active(self) -> bool:
-        """Zonne-overschot mag de accu sturen (buiten laadvensters)."""
+        """Solar surplus may control the battery (outside charge windows)."""
         if not self._conf(CONF_SOLAR_ENABLED):
             return False
         data = self.coordinator.data or {}
@@ -354,7 +354,7 @@ class PlanExecutor:
             return None, 0.0
         if mode == "solar":
             return self._conf(CONF_CTRL_OPT_CHARGE), 0.0 if self._soc_full() else float(self.solar.output)
-        # discharge, de veilige stand en 'released' (terug na het laden)
+        # discharge, the safe state and 'released' (back after charging)
         return self._conf(CONF_CTRL_OPT_DISCHARGE), float(self._conf(CONF_CTRL_POWER_DISCHARGE))
 
     def _current_mode(self) -> str:
@@ -377,25 +377,25 @@ class PlanExecutor:
             return
         mode = force_mode or self._current_mode()
         if mode == "charge" and not self._conf(CONF_PLAN_ENABLED):
-            mode = "idle"  # laden volgens plan staat uit: laadvensters negeren
+            mode = "idle"  # charging by plan is off: ignore charge windows
         if mode not in ("charge", "safe") and force_mode is None:
             if dis := self._discharge_mode():
                 mode = dis
             elif self._solar_active():
                 mode = "solar"
             elif self._conf(CONF_DIS_ENABLED):
-                mode = "dis_hold"  # prijs <= ontlaadprijs: niet ontladen (0 W)
+                mode = "dis_hold"  # price <= discharge price: do not discharge (0 W)
         if mode == "charge":
-            self.solar.reset()  # tijdens plan-laden begint de overschotregelaar daarna weer bij 0
+            self.solar.reset()  # after charging by plan the surplus regulator starts from 0 again
         if mode == "dis":
             if self.target != "dis" and self.discharge.target <= 0:
                 self._seed_discharge(mode_entity)
             self._dis_last_active = time.monotonic()
         elif mode in ("charge", "solar") or time.monotonic() - self._dis_last_active > DIS_KEEP_TARGET_S:
-            self.discharge.reset()  # na laden of een lange pauze opnieuw vanaf 0 W
+            self.discharge.reset()  # after charging or a long pause start again from 0 W
         if mode not in ("charge", "solar", "dis", "dis_sell", "dis_hold"):
-            # Alleen laden aansturen: na het laden één keer terug naar de ontlaadstand,
-            # daarna niets meer doen (andere automatiseringen regelen het ontladen).
+            # Only control charging: after charging return to the discharge state once,
+            # then do nothing (other automations control discharging).
             if self.target == "released":
                 return
             mode = "released"
@@ -412,7 +412,7 @@ class PlanExecutor:
                     written = await self._set_power(power_entity, power, min_change)
                     if written is not None:
                         done.append(f"{power_entity} → {written:g} W")
-            except Exception as err:  # noqa: BLE001 - nooit de integratie laten crashen
+            except Exception as err:  # noqa: BLE001 - never let the integration crash
                 self._error(f"{type(err).__name__}: {err}")
                 return
         self.target = mode
