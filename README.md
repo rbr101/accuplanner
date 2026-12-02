@@ -40,6 +40,8 @@ The sell price is a **minimum**: reaching it does not mean the battery sells str
   *Example:* a morning peak of €1.00 and an evening peak of €1.26 → it sells at 17:45–19:00 (purple strip), not already in the morning.
 - **Your own house comes first** (setting *Own use before selling*, default 10 ct): a kWh is only sold when the feed-in price is at least that much higher than what the kWh saves in the house later. If the battery would otherwise run empty while power is still expensive, it keeps the energy for the house. *Example:* selling at €1.26 while the house would later buy at €1.20 → kept for the house.
 
+- **Charging to sell:** energy the planner charges is added to the purchase at charge price ÷ efficiency (an average over the battery content, like the stored energy cost). So it also charges at a high price to sell at a much higher one, as long as that sale still makes the minimum profit on the average purchase. *Example:* 30 ct profit, charging at €0.80 (€0.94 in the battery) and selling at €1.30 → planned (≥ €0.94 + 5 ct wear + 30 ct); with 40 ct it is not.
+
 **The minimum profit (% or ct) is the minimum profit on the purchase:** below the sell price it never sells. The own-use margin decides whether selling is better than using the energy yourself.
 
 ### Per quarter, in order
