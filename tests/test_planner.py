@@ -163,8 +163,8 @@ def test_sells_in_the_best_quarters_not_the_first():
 
 
 def test_profit_pct_is_only_the_minimum():
-    """40 % / 100 %: the evening peak is above the sell price, so it sells there (best quarters only)."""
-    for pct in (40, 100):
+    """20 % / 40 %: the evening peak is above the sell price, so it sells there (best quarters only)."""
+    for pct in (20, 40):
         r = _plan_peaks(profit_pct=pct)
         assert r["sell_price"] < 1.2
         sold = _sold_prices(r)
@@ -212,3 +212,28 @@ def test_sell_profit_as_amount_or_percentage(prices):
     assert both["sell_price"] == pytest.approx(max(base * 1.2, base + 0.15), abs=0.001)
     assert none["sell_price"] == pytest.approx(base, abs=0.001)
     assert "+ 15 ct profit" in ct["text"] and "whichever is higher" in both["text"]
+
+
+def _expensive_day(**kw):
+    """Battery nearly empty; 0.80 until 17:00, 1.30 from 17:00 to 20:00, then 0.70."""
+    from datetime import timedelta
+
+    day = datetime(2026, 12, 2, 0, 0, tzinfo=TZ)
+    prices = {int((day + timedelta(minutes=15 * i)).timestamp()): (0.80 if i < 68 else 1.30 if i < 80 else 0.70) for i in range(40, 96)}
+    now = datetime(2026, 12, 2, 10, 5, tzinfo=TZ).timestamp()
+    s = _settings(wear_ct=5, profit_pct=0, min_soc=5, **kw)
+    return P.plan(now, prices, 10.0, 5, PROFILE, None, TZ, s, 0.40)
+
+
+def test_charges_to_sell_when_the_margin_is_made():
+    """Charging at 0.80 (0.94 in the battery) to sell at 1.30: 1.30 >= 0.94 + 0.05 wear + 30 ct."""
+    r = _expensive_day(profit_ct=30)
+    assert r["planned_grid_charge_kwh"] > 5
+    assert r["planned_export_kwh"] > 0
+
+
+def test_no_charging_to_sell_below_the_margin():
+    """With 40 ct the same trade is not enough (needs 1.39): charge only for the house, sell nothing."""
+    r = _expensive_day(profit_ct=40)
+    assert r["planned_export_kwh"] == 0
+    assert r["planned_grid_charge_kwh"] > 0  # still worth charging for own use at 1.30 (17-20)

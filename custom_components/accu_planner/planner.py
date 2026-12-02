@@ -451,7 +451,6 @@ def plan(
         options = ([b * markup] if s.profit_pct > 0 else []) + ([b + s.profit_ct / 100] if s.profit_ct > 0 else [])
         return max(options) if options else b
 
-    fixed_sell = sell_min(cost)
     keep = s.self_margin_ct / 100  # own use first: selling must beat later own use by this much
 
     # ---- grid of battery steps
@@ -545,36 +544,59 @@ def plan(
             thr.append(float(Vs[i + 1][kk - 1] - Vs[i + 1][kk]) / STEP + extra)
         return path, load_steps_of, thr
 
-    # ---- pass 1, without selling. Sell price = (base + wear) x (1 + profit %): the minimum profit on
-    # the purchase to sell at full power. Base = the stored energy value now (what recharging it later
-    # costs, recomputed with every plan) or the stored energy cost. Whether selling beats using the
-    # energy in the house later is decided by the optimiser (own-use margin), not by this percentage.
-    path, load_steps_of, thresholds = solve()
-    sell_base = (thresholds[0] if s.sell_on_value else cost + extra)  # base + wear, before the profit
-    sell_thr = [sell_min(sell_base - extra)] * n
-    # ---- pass 2, selling allowed in the known quarters above the sell price. The optimiser picks the
-    # quarters that pay most and sells a kWh only when feed-in price - wear - keep beats using it in
-    # the house later (or keeping it), so the house is not left buying expensive power after a sale.
-    if s.allow_export:
-        allowed = False
-        for i, sl in enumerate(slots):
-            if not sl.forecast and sl.quote is not None and sl.quote > sell_thr[i]:
-                sl.sell = sl.quote
-                allowed = True
-        if allowed:
-            path, load_steps_of, thresholds = solve()
+    def flows(path: list[int]) -> tuple[list[float], list[float], list[float]]:
+        """kWh into the battery, out of the battery and exported per slot, for a path."""
+        c_in, d_out, export = [0.0] * n, [0.0] * n, [0.0] * n
+        for i in range(n):
+            d = path[i + 1] - path[i]
+            if d > 0:
+                c_in[i] = d * STEP
+            elif d < 0:
+                d_out[i] = -d * STEP
+                if slots[i].sell is not None and -d > load_steps_of[i]:
+                    export[i] = max(0.0, d_out[i] - slots[i].load)
+        return c_in, d_out, export
 
-    c_in = [0.0] * n  # kWh into the battery
-    d_out = [0.0] * n  # kWh out of the battery
-    export = [0.0] * n  # of which exported
-    for i in range(n):
-        d = path[i + 1] - path[i]
-        if d > 0:
-            c_in[i] = d * STEP
-        elif d < 0:
-            d_out[i] = -d * STEP
-            if slots[i].sell is not None and -d > load_steps_of[i]:
-                export[i] = max(0.0, d_out[i] - slots[i].load)
+    # ---- pass 1, without selling: the value of the energy in the battery now
+    path, load_steps_of, thresholds = solve()
+    # sell price = (base + wear) x (1 + profit %) and/or + profit ct: the minimum profit on the purchase.
+    # Base for the energy in the battery now: its value (what recharging it later costs) or the stored
+    # energy cost; energy charged later is added at charge price / efficiency (average, like the
+    # stored energy cost), so charging to sell is only planned when the sale makes the minimum profit.
+    stock_base = thresholds[0] - extra if s.sell_on_value else cost
+    sell_base = stock_base + extra  # base + wear, before the profit
+    # ---- pass 2..: selling allowed in known quarters; the optimiser picks the quarters that pay most and
+    # sells a kWh only when feed-in price - wear - own-use margin beats using it in the house later.
+    # Every planned sale is then checked against the average purchase of the battery content at that
+    # moment; quarters below the minimum profit are excluded and the plan is made again.
+    sell_thr = [sell_min(stock_base)] * n
+    if s.allow_export:
+        floor = sell_min(min([stock_base] + [sl.price / eff for sl in slots[:nk]]))
+        banned: set[int] = set()
+        for attempt in range(12):
+            for i, sl in enumerate(slots):
+                sl.sell = (sl.quote if not sl.forecast and sl.quote is not None and sl.quote > floor
+                           and i not in banned else None)
+            path, load_steps_of, thresholds = solve()
+            c_in, d_out, export = flows(path)
+            kwh, base = e0, stock_base
+            bad = set()
+            for i, sl in enumerate(slots):
+                if c_in[i] > 0:
+                    base = (base * kwh + sl.price / eff * c_in[i]) / (kwh + c_in[i]) if kwh + c_in[i] > EPS else sl.price / eff
+                sell_thr[i] = sell_min(base)
+                if export[i] > 0.001 and sl.quote < sell_thr[i] - 1e-9:
+                    bad.add(i)
+                kwh = max(0.0, kwh + c_in[i] - d_out[i])
+            if not bad:
+                break
+            banned |= bad
+            if attempt == 11:  # last resort: no selling at all rather than a sale below the minimum
+                for sl in slots:
+                    sl.sell = None
+                path, load_steps_of, thresholds = solve()
+
+    c_in, d_out, export = flows(path)  # kWh into / out of the battery, of which exported
 
     sell_price = sell_thr[0]
     level = [e0] + [0.0] * n
@@ -801,6 +823,8 @@ def plan(
         "sub": f"({base_txt} + {s.wear_ct:g} ct wear cost & discharge margin) {how}. "
                + ("Below this price the battery never sells; above it, it sells at full power in the best-paying "
                   f"quarters, only when that beats using the energy in the house later by {s.self_margin_ct:g} ct. "
+                  "Energy charged to sell counts at charge price ÷ efficiency in the average purchase, so charging "
+                  "at a high price to sell at a higher one is planned when the sale still makes the minimum profit. "
                   "Set with Minimum sell profit (% or ct; 0 = not used) and Own use before selling"
                   if s.allow_export else "Selling is off"),
     })

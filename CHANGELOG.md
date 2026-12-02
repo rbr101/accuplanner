@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.21.1] - 2026-12-02
+
+### Changed
+- **Minimum profit on the energy that is actually sold:** every planned sale is checked against the average purchase of the battery content at that moment: the energy in the battery now (its value, or the stored energy cost) plus what the plan charges before it, at charge price ÷ efficiency. Charging at a high price to sell at a much higher price is planned when the sale still makes the minimum profit (% or ct); quarters that do not are left out and the plan is made again. Before, the sell price was only based on the energy in the battery now, so charging to sell ignored the minimum profit (only the own-use margin counted).
+- The sell price per quarter (`series.sell`) follows that average purchase.
+
 ## [1.21.0] - 2026-12-02
 
 ### Added
