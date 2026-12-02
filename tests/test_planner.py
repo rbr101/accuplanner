@@ -73,7 +73,7 @@ def test_sell_price_modes(prices):
     off = _plan(prices, sell_on_value=False)
     assert off["sell_price"] == pytest.approx((0.464 + 0.03) * 1.75, abs=0.001)
     assert on["sell_price"] == pytest.approx(on["discharge_price"] * 1.75, abs=0.001)
-    low = _plan(prices, sell_on_value=True, profit_pct=10)
+    low = _plan(prices, sell_on_value=True, profit_pct=10, self_margin_ct=0)
     assert "S" in low["series"]["plan"]
 
 
@@ -121,3 +121,80 @@ def test_estimate_after_known_prices():
     assert on["discharge_price"] == pytest.approx(0.40, abs=0.005)
     assert on["discharge_ranges"]
     assert on["planned_grid_charge_kwh"] == 0  # estimates are never used to plan charging
+
+
+def _two_peaks():
+    """Wed 12:00 .. Thu 23:45: Thu morning peak ~1.15, evening peak 1.26 at 18:30 (like 2 Dec 2026)."""
+    from datetime import timedelta
+
+    pts = {12: 0.40, 15: 0.44, 16: 0.50, 20: 0.50, 22: 0.45, 30: 0.45, 31: 0.55, 32: 0.95, 33: 1.15, 34: 1.0,
+           36: 0.85, 38: 0.80, 40: 0.88, 41: 1.1, 42: 1.2, 42.5: 1.26, 43: 1.2, 44: 1.0, 45: 0.75, 46: 0.6, 47.75: 0.52}
+    ks = sorted(pts)
+
+    def price(h):
+        for a, b in zip(ks, ks[1:]):
+            if a <= h <= b:
+                return pts[a] + (pts[b] - pts[a]) * (h - a) / (b - a)
+        return pts[ks[-1]]
+
+    day = datetime(2026, 12, 2, 0, 0, tzinfo=TZ)
+    return {int((day + timedelta(minutes=15 * i)).timestamp()): round(price(i / 4), 3) for i in range(48, 192)}
+
+
+def _plan_peaks(**kw):
+    now = datetime(2026, 12, 2, 15, 16, tzinfo=TZ).timestamp()
+    return P.plan(now, _two_peaks(), 10.0, 99, PROFILE, None, TZ, _settings(wear_ct=5, **kw), 0.404)
+
+
+def _sold_prices(r):
+    s = r["series"]
+    return [p for a, p in zip(s["plan"], s["price"]) if a == "S"]
+
+
+def test_sells_in_the_best_quarters_not_the_first():
+    """Reaching the sell price does not mean selling: only the best-paying quarters (evening peak)."""
+    r = _plan_peaks(profit_pct=20)
+    sold = _sold_prices(r)
+    assert sold
+    assert min(sold) >= 1.1  # only the top of the peaks, not the first quarters above the sell price (0.70)
+    assert r["planned_export_kwh"] > 0
+    # the battery is not emptied before the evening peak is over
+    assert r["discharge_ranges"][-1]["end"] >= "2026-12-03T20:00"
+
+
+def test_profit_pct_is_only_the_minimum():
+    """40 % / 100 %: the evening peak is above the sell price, so it sells there (best quarters only)."""
+    for pct in (40, 100):
+        r = _plan_peaks(profit_pct=pct)
+        assert r["sell_price"] < 1.2
+        sold = _sold_prices(r)
+        assert sold, pct
+        assert min(sold) >= r["sell_price"]
+    # far above every price: never sell
+    assert not _sold_prices(_plan_peaks(profit_pct=300))
+
+
+def test_own_use_before_selling():
+    """Selling at ~1.2 while the house would later buy at ~1.1: a high own-use margin keeps it for the house."""
+    low, high = _plan_peaks(profit_pct=20, self_margin_ct=0), _plan_peaks(profit_pct=20, self_margin_ct=30)
+    assert low["planned_export_kwh"] > high["planned_export_kwh"]
+    assert not _sold_prices(high)
+    assert high["planned_discharge_kwh"] > 8  # all used in the house in the expensive quarters
+
+
+def test_forecast_continues_the_last_price():
+    r = _plan_peaks(profit_pct=20)
+    s = r["series"]
+    assert s["forecast"] == 16
+    assert s["price"][-16:] == [s["price"][-17]] * 16
+    assert "S" not in s["plan"][-16:]  # never sell on a forecast
+    assert r["prices_known_until"] == "2026-12-04T00:00:00+01:00"  # report covers the known prices only
+    assert _plan_peaks(profit_pct=20, estimate_after=False)["series"]["forecast"] == 0
+
+
+def test_sell_now_flag():
+    now = datetime(2026, 12, 3, 18, 20, tzinfo=TZ).timestamp()
+    r = P.plan(now, _two_peaks(), 10.0, 80, PROFILE, None, TZ, _settings(wear_ct=5, profit_pct=20), 0.404)
+    assert r["sell_now"] is True
+    assert r["discharge_power"] > 0
+    assert _plan_peaks(profit_pct=20)["sell_now"] is False

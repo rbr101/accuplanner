@@ -21,6 +21,7 @@
           "min_soc": "Minimum SOC",
           "max_soc": "Maximum SOC",
           "profit_pct": "Sell profit percentage",
+          "sell_self_margin": "Own use before selling",
           "sell_price_on_value": "Sell price based on replacement value",
           "estimate_after_horizon": "Estimate prices after the known prices",
           "update_interval": "Recalculate every"
@@ -37,8 +38,9 @@
           "wear_cost": "Battery wear plus extra margin per kWh discharged. Added to the discharge price, the sell price and the savings after wear",
           "solar_cost": "Cost of an SOC increase without charging from the grid",
           "profit_pct": "Sell price = (base + wear cost & discharge margin) × (1 + percentage). Base: the replacement value (option below on) or the stored energy cost, which already includes the charge efficiency",
-          "sell_price_on_value": "On: sell price = (value of the energy in the battery, i.e. what recharging it later costs + wear cost & discharge margin) × (1 + profit percentage); it changes per quarter like the discharge price. Off: based on what the current content cost (stored energy cost)",
-          "estimate_after_horizon": "Tomorrow's prices are usually published in the afternoon. On: energy left in the battery at the end of the known prices is valued as if it can be recharged in the 12 hours after that at the prices of the same quarters one day earlier (e.g. a cheap night), so the battery is also used at moderate prices when a cheap night is likely. These estimates are only used for this valuation; charging is only planned on known prices. Off: only the known prices count"
+          "sell_self_margin": "Selling at full power is allowed above the sell price (profit percentage). The planner then sells in the best-paying quarters, but only when the feed-in price is at least this much higher than what the energy saves in the house later; otherwise it is kept for the house. 0 = sell whenever it pays more",
+          "sell_price_on_value": "On: sell price = (value of the energy in the battery, i.e. what recharging it later costs + wear cost & discharge margin) × (1 + profit percentage); recalculated with every plan. Off: based on what the current content cost (stored energy cost)",
+          "estimate_after_horizon": "Tomorrow's prices are usually published in the afternoon. On: the last known price is assumed to continue for 4 hours, and energy left in the battery after that is valued as if it can be recharged in the 12 hours after that at the prices of the same quarters one day earlier (e.g. a cheap night), so the battery is also used at moderate prices when a cheap night is likely. Charging and selling are only carried out on known prices. Off: only the known prices count"
         }
       }
     },
@@ -74,6 +76,7 @@
           "min_soc": "Minimum SOC",
           "max_soc": "Maximum SOC",
           "profit_pct": "Sell profit percentage",
+          "sell_self_margin": "Own use before selling",
           "sell_price_on_value": "Sell price based on replacement value",
           "estimate_after_horizon": "Estimate prices after the known prices",
           "update_interval": "Recalculate every"
@@ -88,8 +91,9 @@
           "wear_cost": "Battery wear plus extra margin per kWh discharged. Added to the discharge price, the sell price and the savings after wear",
           "solar_cost": "Cost of an SOC increase without charging from the grid",
           "profit_pct": "Sell price = (base + wear cost & discharge margin) × (1 + percentage). Base: the replacement value (option below on) or the stored energy cost, which already includes the charge efficiency",
-          "sell_price_on_value": "On: sell price = (value of the energy in the battery, i.e. what recharging it later costs + wear cost & discharge margin) × (1 + profit percentage); it changes per quarter like the discharge price. Off: based on what the current content cost (stored energy cost)",
-          "estimate_after_horizon": "Tomorrow's prices are usually published in the afternoon. On: energy left in the battery at the end of the known prices is valued as if it can be recharged in the 12 hours after that at the prices of the same quarters one day earlier (e.g. a cheap night), so the battery is also used at moderate prices when a cheap night is likely. These estimates are only used for this valuation; charging is only planned on known prices. Off: only the known prices count"
+          "sell_self_margin": "Selling at full power is allowed above the sell price (profit percentage). The planner then sells in the best-paying quarters, but only when the feed-in price is at least this much higher than what the energy saves in the house later; otherwise it is kept for the house. 0 = sell whenever it pays more",
+          "sell_price_on_value": "On: sell price = (value of the energy in the battery, i.e. what recharging it later costs + wear cost & discharge margin) × (1 + profit percentage); recalculated with every plan. Off: based on what the current content cost (stored energy cost)",
+          "estimate_after_horizon": "Tomorrow's prices are usually published in the afternoon. On: the last known price is assumed to continue for 4 hours, and energy left in the battery after that is valued as if it can be recharged in the 12 hours after that at the prices of the same quarters one day earlier (e.g. a cheap night), so the battery is also used at moderate prices when a cheap night is likely. Charging and selling are only carried out on known prices. Off: only the known prices count"
         }
       },
       "control": {
@@ -134,7 +138,7 @@
       },
       "discharge": {
         "title": "Battery discharge settings",
-        "description": "Uses the battery control from Grid & Battery settings:\n• mode entity {mode_entity} → option \"{discharge_option}\"\n• power entity {power_entity}\nand the grid meter: {export_entity} (export) / {import_entity} (import).\n\nAbove the discharge price the battery supplies exactly the house consumption (grid import towards 0 W: measured every 3 s, adjusted at the chosen reaction speed). Above the sell price it discharges at full power and exports. At or below the discharge price, or while the car is charging, the power goes to 0 W. Only active while 'Execute battery plan' is on.",
+        "description": "Uses the battery control from Grid & Battery settings:\n• mode entity {mode_entity} → option \"{discharge_option}\"\n• power entity {power_entity}\nand the grid meter: {export_entity} (export) / {import_entity} (import).\n\nAbove the discharge price the battery supplies exactly the house consumption (grid import towards 0 W: measured every 3 s, adjusted at the chosen reaction speed). In the sell quarters the planner picked (the best-paying quarters above the sell price) it discharges at full power and exports. At or below the discharge price, or while the car is charging, the power goes to 0 W. Only active while 'Execute battery plan' is on.",
         "data": {
           "discharge_enabled": "Control discharging",
           "discharge_min_soc": "Do not discharge below SOC",
@@ -150,7 +154,7 @@
         "data_description": {
           "discharge_min_power": "Below this target 0 W is sent",
           "discharge_hysteresis": "Once discharging, keep discharging until the price drops this much below the discharge price (prevents switching on and off as the discharge price moves with the SOC)",
-          "discharge_sell_enabled": "On: above the sell price the battery discharges at full power (Power when selling) and exports to the grid; the charge plan also plans selling. Off: the battery never exports, it only discharges to your own consumption, and the planner does not plan selling. Sell price = (stored energy cost + wear cost & discharge margin) × (1 + profit percentage), see the Sell price sensor",
+          "discharge_sell_enabled": "On: the planner picks the best-paying quarters above the sell price, only when selling beats using the energy in the house later; in those quarters the battery discharges at full power (Power when selling) and exports to the grid. Off: the battery never exports, it only discharges to your own consumption, and the planner does not plan selling. Sell price = (stored energy cost + wear cost & discharge margin) × (1 + profit percentage), see the Sell price sensor",
           "discharge_speed": "How fast the discharge power follows changes in consumption. Slow: short peaks (kettle, oven switching) are ignored, only sustained changes are followed (1 = adjust every 60 s). Fast: also follows shorter peaks (10 = every 5 s). Default 4 = adjust every 20 s by 0.25 × the import",
           "discharge_car_block": "Above 0 W on the car charger sensor the battery does not discharge (0 W), so the car is not charged from the battery",
           "discharge_car_entity": "Power of the car charger (W or kW), e.g. sensor.charger_power_active_import"

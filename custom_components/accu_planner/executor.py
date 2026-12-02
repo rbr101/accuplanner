@@ -285,10 +285,12 @@ class PlanExecutor:
         price, thr = self._price("price_now"), self._price("discharge_price")
         if price is None or thr is None:
             return None
+        # selling follows the plan: only in the quarters the planner picked as the best to sell
+        sell_now = bool(self._conf(CONF_DIS_SELL_ENABLED) and self._price("sell_now"))
         # hysterese: eenmaal aan het ontladen pas stoppen als de prijs duidelijk onder de drempel zakt
         hyst = float(self._conf(CONF_DIS_HYSTERESIS) or 0) / 100
         discharging = self.target in ("dis", "dis_sell")
-        if not (price >= thr - hyst if discharging else price > thr):
+        if not sell_now and not (price >= thr - hyst if discharging else price > thr):
             return None
         if self._car_charging():
             return None
@@ -298,13 +300,7 @@ class PlanExecutor:
                 return None
         except ValueError:
             return None
-        sell = self._price("sell_price")
-        selling = self.target == "dis_sell"
-        if self._conf(CONF_DIS_SELL_ENABLED) and sell is not None and (
-            price >= sell - hyst if selling else price > sell
-        ):
-            return "dis_sell"
-        return "dis"
+        return "dis_sell" if sell_now else "dis"
 
     @callback
     def _car_changed(self, _event) -> None:
@@ -350,7 +346,10 @@ class PlanExecutor:
         if mode == "dis":
             return self._conf(CONF_CTRL_OPT_DISCHARGE), float(self.discharge.output)
         if mode == "dis_sell":
-            return self._conf(CONF_CTRL_OPT_DISCHARGE), float(self._conf(CONF_DIS_SELL_POWER) or 3500)
+            # the planned power for this quarter (less than the sell power when only part is sold)
+            sell_w = float(self._conf(CONF_DIS_SELL_POWER) or 3500)
+            planned = data.get("discharge_power")
+            return self._conf(CONF_CTRL_OPT_DISCHARGE), min(sell_w, float(planned)) if planned else sell_w
         if mode == "dis_hold":
             return None, 0.0
         if mode == "solar":

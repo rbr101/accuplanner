@@ -347,6 +347,7 @@ class Settings:
     profit_pct: float = 20.0
     sell_w: float = 3500  # power when selling at full power (Battery discharge settings)
     sell_on_value: bool = True  # sell price from the replacement value instead of the stored energy cost
+    self_margin_ct: float = 10.0  # selling must beat using the energy in the house later by this much
     estimate_after: bool = True  # value leftover energy with prices estimated after the known prices
 
 
@@ -359,9 +360,11 @@ class Slot:
     max_in: float  # kWh added to the battery
     load: float  # kWh consumption
     quote: float | None = None  # feed-in price of this quarter (sell sensor, else purchase price)
+    forecast: bool = False  # price not known yet: the last known price, continued (FORECAST_H)
 
 
-ESTIMATE_H = 12  # hours after the known prices that are estimated for the leftover-energy value
+FORECAST_H = 4  # hours after the last known price planned with that same price (estimate_after)
+ESTIMATE_H = 12  # hours after the (forecast) prices that are estimated for the leftover-energy value
 
 
 def estimate_after_horizon(prices: dict[int, float], end: int, hours: float = ESTIMATE_H) -> dict[int, float]:
@@ -422,14 +425,26 @@ def plan(
             )
         )
         t += Q
-    n = len(slots)
-    if n == 0:
+    nk = len(slots)  # known quarters
+    if nk == 0:
         raise ValueError("no price for the current quarter")
+    # forecast: the last known price continues for FORECAST_H hours (planned like known quarters,
+    # but never for selling); only reported as part of the chart series
+    if s.estimate_after:
+        last = slots[-1]
+        for _ in range(int(FORECAST_H * 3600 / Q)):
+            slots.append(Slot(start=t, price=last.price, sell=None, quote=last.quote, hours=Q / 3600,
+                              max_in=s.charge_w / 1000 * Q / 3600 * eff,
+                              load=min(load_kw(t), s.discharge_w / 1000) * Q / 3600, forecast=True))
+            t += Q
+    n = len(slots)
 
-    cost = avg_cost if avg_cost is not None else min(sl.price / eff for sl in slots)
+    cost = avg_cost if avg_cost is not None else min(sl.price / eff for sl in slots[:nk])
     # verkoopprijs: (kostprijs accu-inhoud + slijtage) x (1 + winst%); terugleveren alleen daarboven.
     # De kostprijs is per kWh IN de accu en bevat het laadrendement al (inkoopprijs / rendement).
     markup = 1 + s.profit_pct / 100
+    fixed_sell = (cost + extra) * markup
+    keep = s.self_margin_ct / 100  # own use first: selling must beat later own use by this much
 
     # ---- rekenrooster
     kmax = max(1, round(emax / STEP))
@@ -457,62 +472,92 @@ def plan(
     unit_val[0] = 0.0
     V = -np.cumsum(unit_val) * STEP  # V[k] = -(waarde in EUR van k stappen inhoud)
 
-    Vs = [None] * (n + 1)
-    Vs[n] = V
-    policy = [None] * n
+    V_end = V
     INF = 1e18
-    for i in range(n - 1, -1, -1):
-        sl = slots[i]
-        max_up = int(sl.max_in / STEP + 1e-9)
-        max_out = s.discharge_w / 1000 * sl.hours
-        load_steps = int(min(sl.load, max_out) / STEP + 1e-9)
-        if sl.load > EPS:
-            load_steps = max(1, load_steps)
-        # no floor on the stored energy cost: what was paid is sunk; the value of the energy is
-        # what it would cost to recharge it later (the optimisation already accounts for that)
-        self_ok = True
-        sell_ok = sl.sell is not None
-        out_steps = int(max_out / STEP + 1e-9) if sell_ok else (load_steps if self_ok else 0)
-        # opbrengst per ontlaadstap: eerst eigen verbruik (inkoopprijs), daarna terugleveren
-        gains = []
-        for u in range(out_steps):
-            if u < load_steps and self_ok:
-                gains.append(sl.price - extra)
-            elif sell_ok:
-                gains.append(sl.sell - extra)
+
+    def solve() -> tuple[list[int], list[int], list[float]]:
+        """Dynamic programming over all slots: (path of battery steps, own-use steps per slot, thresholds)."""
+        V = V_end
+        Vs = [None] * (n + 1)
+        Vs[n] = V
+        policy = [None] * n
+        load_steps_of = [0] * n
+        for i in range(n - 1, -1, -1):
+            sl = slots[i]
+            max_up = int(sl.max_in / STEP + 1e-9)
+            max_out = s.discharge_w / 1000 * sl.hours
+            load_steps = int(min(sl.load, max_out) / STEP + 1e-9)
+            if sl.load > EPS:
+                load_steps = max(1, load_steps)
+            load_steps_of[i] = load_steps
+            # no floor on the stored energy cost: what was paid is sunk; the value of the energy is
+            # what it would cost to recharge it later (the optimisation already accounts for that)
+            sell_ok = sl.sell is not None
+            if sell_ok:  # selling: the battery delivers the sell power (or the house load if higher)
+                sell_out = min(max_out, max(sl.load, s.sell_w / 1000 * sl.hours))
+                out_steps = max(load_steps, int(sell_out / STEP + 1e-9))
             else:
-                break
-        gain_cum = np.concatenate(([0.0], np.cumsum(gains) * STEP))
-        charge_step = STEP / eff * sl.price + 1e-7  # klein extraatje: bij gelijke kosten niet laden
+                out_steps = load_steps
+            # opbrengst per ontlaadstap: eerst eigen verbruik (inkoopprijs), daarna terugleveren
+            gains = [sl.price - extra if u < load_steps else sl.sell - extra - keep for u in range(out_steps)]
+            gain_cum = np.concatenate(([0.0], np.cumsum(gains) * STEP))
+            charge_step = STEP / eff * sl.price + 1e-7  # klein extraatje: bij gelijke kosten niet laden
 
-        best = V.copy()
-        pol = np.zeros(kmax + 1, dtype=np.int16)
-        for d in range(1, max_up + 1):
-            if d > kmax:
-                break
-            cand = np.full(kmax + 1, INF)
-            cand[: kmax + 1 - d] = d * charge_step + V[d:]
-            better = cand < best - 1e-12
-            best[better] = cand[better]
-            pol[better] = d
-        for d in range(1, len(gain_cum)):
-            if kmin + d > kmax:
-                break
-            cand = np.full(kmax + 1, INF)
-            cand[kmin + d:] = -gain_cum[d] + V[kmin: kmax + 1 - d]
-            better = cand < best - 1e-12
-            best[better] = cand[better]
-            pol[better] = -d
-        V = best
-        Vs[i] = V
-        policy[i] = pol
+            best = V.copy()
+            pol = np.zeros(kmax + 1, dtype=np.int16)
+            for d in range(1, max_up + 1):
+                if d > kmax:
+                    break
+                cand = np.full(kmax + 1, INF)
+                cand[: kmax + 1 - d] = d * charge_step + V[d:]
+                better = cand < best - 1e-12
+                best[better] = cand[better]
+                pol[better] = d
+            for d in range(1, len(gain_cum)):
+                if kmin + d > kmax:
+                    break
+                cand = np.full(kmax + 1, INF)
+                cand[kmin + d:] = -gain_cum[d] + V[kmin: kmax + 1 - d]
+                better = cand < best - 1e-12
+                best[better] = cand[better]
+                pol[better] = -d
+            V = best
+            Vs[i] = V
+            policy[i] = pol
+        path = [k0]
+        k = k0
+        for i in range(n):
+            k = int(k + policy[i][k])
+            path.append(k)
+        # ontlaaddrempel: waarde van de volgende kWh op het geplande pad + afschrijving + marge
+        thr: list[float] = []
+        for i in range(n):
+            kk = path[i + 1] + 1 if path[i + 1] < path[i] else path[i + 1]
+            kk = max(kmin + 1, min(kmax, kk))
+            thr.append(float(Vs[i + 1][kk - 1] - Vs[i + 1][kk]) / STEP + extra)
+        return path, load_steps_of, thr
 
-    # ---- pad volgen
-    path = [k0]
-    k = k0
-    for i in range(n):
-        k = int(k + policy[i][k])
-        path.append(k)
+    # ---- pass 1, without selling. Sell price = (base + wear) x (1 + profit %): the minimum profit on
+    # the purchase to sell at full power. Base = the stored energy value now (what recharging it later
+    # costs, recomputed with every plan) or the stored energy cost. Whether selling beats using the
+    # energy in the house later is decided by the optimiser (own-use margin), not by this percentage.
+    path, load_steps_of, thresholds = solve()
+    if s.sell_on_value:
+        sell_thr = [thresholds[0] * markup] * n
+    else:
+        sell_thr = [fixed_sell] * n
+    # ---- pass 2, selling allowed in the known quarters above the sell price. The optimiser picks the
+    # quarters that pay most and sells a kWh only when feed-in price - wear - keep beats using it in
+    # the house later (or keeping it), so the house is not left buying expensive power after a sale.
+    if s.allow_export:
+        allowed = False
+        for i, sl in enumerate(slots):
+            if not sl.forecast and sl.quote is not None and sl.quote > sell_thr[i]:
+                sl.sell = sl.quote
+                allowed = True
+        if allowed:
+            path, load_steps_of, thresholds = solve()
+
     c_in = [0.0] * n  # kWh erbij in de accu
     d_out = [0.0] * n  # kWh uit de accu
     export = [0.0] * n  # waarvan teruggeleverd
@@ -522,38 +567,11 @@ def plan(
             c_in[i] = d * STEP
         elif d < 0:
             d_out[i] = -d * STEP
-            export[i] = max(0.0, d_out[i] - slots[i].load) if slots[i].sell is not None else 0.0
-    # ---- ontlaaddrempel: waarde van de volgende kWh op het geplande pad + afschrijving + marge
-    thresholds: list[float] = []
-    for i in range(n):
-        kk = path[i + 1] + 1 if path[i + 1] < path[i] else path[i + 1]
-        kk = max(kmin + 1, min(kmax, kk))
-        mv = float(Vs[i + 1][kk - 1] - Vs[i + 1][kk]) / STEP
-        thresholds.append(mv + extra)
+            if slots[i].sell is not None and -d > load_steps_of[i]:
+                export[i] = max(0.0, d_out[i] - slots[i].load)
 
-    # ---- sell price per quarter: (base + wear) x (1 + profit %). Base = the replacement value of the
-    # next kWh (what recharging it later costs, like the discharge price) or the stored energy cost.
-    if s.sell_on_value:
-        sell_thr = [t * markup for t in thresholds]
-    else:
-        sell_thr = [(cost + extra) * markup] * n
     sell_price = sell_thr[0]
     sell_base = sell_price / markup
-    # ---- selling, exactly like the execution (Battery discharge settings): in a quarter where the
-    # plan discharges (price above the discharge price) and the feed-in price is above the sell
-    # price, discharge at full power; later discharges get what is left above the minimum SOC
-    if s.allow_export:
-        lvl = e0
-        for i, sl in enumerate(slots):
-            lvl = min(emax, lvl + c_in[i])
-            avail = max(0.0, lvl - emin)
-            if d_out[i] > 0 and sl.quote is not None and sl.quote > sell_thr[i]:
-                take = min(max(d_out[i], s.sell_w / 1000 * sl.hours), avail)
-                export[i] = max(0.0, take - sl.load)
-                d_out[i] = take
-            else:
-                d_out[i] = min(d_out[i], avail)
-            lvl -= d_out[i]
     level = [e0] + [0.0] * n
     for i in range(n):
         level[i + 1] = level[i] + c_in[i] - d_out[i]
@@ -598,6 +616,14 @@ def plan(
         return "-"
 
     acts = [act(i) for i in range(n)]
+    # the chart series covers the forecast quarters too; everything else only the known prices
+    series_slots, series_acts = slots, acts
+    series_soc = [round(lv / capacity * 1000) / 10 for lv in level]
+    forecast_q = n - nk
+    forecast_price = slots[-1].price if forecast_q else None
+    n = nk
+    slots, acts = slots[:n], acts[:n]
+    c_in, d_out, export, level = c_in[:n], d_out[:n], export[:n], level[: n + 1]
 
     def ranges(codes: str) -> list[tuple[int, int]]:
         out: list[list[int]] = []
@@ -671,11 +697,13 @@ def plan(
     est = " (estimated)" if avg_cost is None else ""
     report: list[dict[str, Any]] = [
         {"icon": "🔋", "title": f"Battery: {capacity:.1f} kWh (SOC now {soc:.0f}%, max {s.max_soc:g}%)"},
-        {"icon": "📅", "title": f"Planning until {fmt_at(end_ts)}"},
+        {"icon": "📅", "title": f"Planning until {fmt_at(end_ts)}",
+         **({"sub": f"then {forecast_q // 4} h forecast at the last known price €{forecast_price:.3f}"}
+            if forecast_q else {})},
         {"icon": "▶️", "title": f"Now: {mode_txt} (price €{cur.price:.3f})"},
         {"icon": "🏷️", "title": f"Stored energy cost: €{cost:.3f}/kWh ({e0:.1f} kWh){est}"},
         {"icon": "♻️", "title": f"Stored energy value: €{value_now:.3f}/kWh",
-         "sub": (f"cost of recharging later; after {local(slots[-1].start + Q).strftime('%a %H:%M')} estimated "
+         "sub": (f"cost of recharging later; after {local(series_slots[-1].start + Q).strftime('%a %H:%M')} estimated "
                  f"from the day before (lowest €{min(estimated.values()):.3f})") if estimated else
                 "cost of recharging later within the known prices"},
     ]
@@ -710,7 +738,7 @@ def plan(
         if sell_r:
             report.append({
                 "icon": "💰", "kind": "sell",
-                "title": f"Selling (export > {sell_lbl})",
+                "title": f"Selling in the best quarters (export > {sell_lbl})",
                 "items": [fmt_range(r) for r in sell_r],
                 "sub": f"{export_kwh:.1f} kWh, avg. €{export_rev / export_kwh:.3f}/kWh, revenue €{export_rev:.2f}",
             })
@@ -757,8 +785,8 @@ def plan(
                 if s.sell_on_value else
                 f"(€{cost:.3f} stored energy cost incl. {eff * 100:.0f}% efficiency + {s.wear_ct:g} ct wear cost & discharge margin) × ")
                + f"{markup:.2f}, profit {s.profit_pct:g}%"
-               + (" — changes per quarter" if s.sell_on_value else "")
-               + ("" if s.allow_export else " — selling is off"),
+               + (f"; sells in the best quarters above it, only when that beats own use later by {s.self_margin_ct:g} ct"
+                  if s.allow_export else " — selling is off"),
     })
 
     # plain text (same content)
@@ -790,6 +818,7 @@ def plan(
         "next_action": next_action(),
         "charge_power": charge_w,
         "discharge_power": discharge_w,
+        "sell_now": mode == "discharge" and acts[0] == "S",  # this quarter is one of the planned sell quarters
         "price_now": cur.price,
         "sell_price_now": cur.quote,
         "discharge_price": discharge_price,
@@ -820,10 +849,11 @@ def plan(
         "series": {
             "start": iso(past[0] if past else slots[0].start),
             "now": len(past),
-            "plan": "." * len(past) + "".join(acts),  # C charge, D discharge, S export, - idle
-            "price": [round(prices[t], 4) for t in past] + [round(sl.price, 4) for sl in slots],
+            "plan": "." * len(past) + "".join(series_acts),  # C charge, D discharge, S export, - idle
+            "price": [round(prices[t], 4) for t in past] + [round(sl.price, 4) for sl in series_slots],
             "threshold": [None] * len(past) + [round(t, 4) for t in thresholds],
             "sell": [None] * len(past) + [round(t, 4) for t in sell_thr],
-            "soc": [None] * len(past) + soc_fc,
+            "soc": [None] * len(past) + series_soc,
+            "forecast": forecast_q,  # the last 'forecast' quarters are the last known price, continued
         },
     }

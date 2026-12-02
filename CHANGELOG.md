@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.20.0] - 2026-12-02
+
+### Changed
+- **Selling in the best quarters:** the sell price is now a minimum, not a trigger. Selling is part of the optimisation: among the quarters above the sell price the planner picks the ones that pay most, for as much energy as the battery can spare. Before, it sold at full power in every discharge quarter above the sell price in time order, so the battery could be empty before the highest peak.
+- **The profit percentage is only the minimum** profit on the purchase to sell at full power. With *Sell price based on replacement value* the base is the stored energy value now (recalculated with every plan) instead of a value per quarter.
+- Execution follows the plan: *Sell energy above sell price* discharges at full power only in the quarters the plan marks as selling (attribute `sell_now`), at the planned power (at most *Power when selling*).
+
+### Added
+- **Own use before selling** (Planning, default 10 ct/kWh): a kWh is only sold when the feed-in price is at least this much higher than what it saves in the house later. If the battery would otherwise be empty while power is still expensive, the energy is kept for the house.
+- **4-hour forecast:** with *Estimate prices after the known prices* on, the last known price is assumed to continue for 4 hours after the known prices (shown faded in the Charge schedule card as "forecast"). Nothing is sold in these quarters, and the totals in the charge plan only cover the known prices. The 12-hour estimate from the day before now starts after the forecast.
+
 ## [1.19.0] - 2026-11-16
 
 ### Added

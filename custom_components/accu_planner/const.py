@@ -20,6 +20,7 @@ CONF_MAX_SOC = "max_soc"
 CONF_COST_FLOOR = "cost_floor"  # obsolete (1.14): sunk-cost floor removed
 CONF_ALLOW_EXPORT = "allow_export"  # obsolete (1.11): derived from discharge sell setting
 CONF_PROFIT_PCT = "profit_pct"
+CONF_SELF_MARGIN = "sell_self_margin"  # ct: selling must beat using the energy in the house later
 CONF_ESTIMATE_AFTER = "estimate_after_horizon"  # estimate prices after the known ones (from the days before)
 CONF_SELL_ON_VALUE = "sell_price_on_value"  # sell price from replacement value instead of stored cost
 CONF_UPDATE_INTERVAL = "update_interval"
@@ -75,6 +76,7 @@ DEFAULTS = {
     CONF_MIN_SOC: 5,
     CONF_MAX_SOC: 100,
     CONF_PROFIT_PCT: 20,
+    CONF_SELF_MARGIN: 10,
     CONF_SELL_ON_VALUE: True,
     CONF_ESTIMATE_AFTER: True,
     CONF_UPDATE_INTERVAL: 5,

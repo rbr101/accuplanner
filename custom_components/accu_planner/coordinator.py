@@ -20,6 +20,7 @@ from .const import (
     CONF_DIS_SELL_ENABLED,
     CONF_DIS_SELL_POWER,
     CONF_PROFIT_PCT,
+    CONF_SELF_MARGIN,
     CONF_ESTIMATE_AFTER,
     CONF_SELL_ON_VALUE,
     CONF_CAPACITY_SENSOR,
@@ -391,6 +392,7 @@ class AccuPlannerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             # export is planned only when discharge control will actually sell
             allow_export=bool(c[CONF_DIS_ENABLED] and c[CONF_DIS_SELL_ENABLED]),
             profit_pct=float(c[CONF_PROFIT_PCT]),
+            self_margin_ct=float(c[CONF_SELF_MARGIN]),
             sell_on_value=bool(c[CONF_SELL_ON_VALUE]),
             estimate_after=bool(c[CONF_ESTIMATE_AFTER]),
             sell_w=float(c[CONF_DIS_SELL_POWER]),

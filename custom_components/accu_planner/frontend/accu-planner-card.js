@@ -6,7 +6,7 @@
  * Also: custom:accu-planner-plan-card (the charge plan as an overview)
  */
 (() => {
-  const VERSION = "1.19.0";
+  const VERSION = "1.20.0";
   const Q = 900000;
   const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   const STOPS = [
@@ -84,6 +84,7 @@
     const t0 = Math.floor((nowMs - win.back * 3600000) / Q) * Q;
     const t1 = nowMs + win.ahead * 3600000;
     const plan = s.plan || "";
+    const fcFrom = s.price.length - (s.forecast || 0); // last quarters: last known price, continued
     const slots = [];
     for (let i = 0; i < s.price.length; i++) {
       const t = start + i * Q;
@@ -92,6 +93,7 @@
         t,
         p: s.price[i],
         past: i < nowIdx,
+        fc: i >= fcFrom,
         act: plan[i] || "-",
         thr: s.threshold && typeof s.threshold[i] === "number" ? s.threshold[i] : null,
         soc: s.soc && typeof s.soc[i] === "number" ? s.soc[i] : null,
@@ -105,7 +107,8 @@
       if (sl.p > maxS.p) maxS = sl;
     }
     const dataEnd = slots[slots.length - 1].t + Q;
-    return { slots, minS, maxS, attrs, t0: Math.min(t0, slots[0].t), t1: Math.max(t1, Math.min(dataEnd, t1)), dataEnd };
+    const fcStart = (slots.find((sl) => sl.fc) || {}).t;
+    return { slots, minS, maxS, attrs, fcStart, t0: Math.min(t0, slots[0].t), t1: Math.max(t1, Math.min(dataEnd, t1)), dataEnd };
   }
 
   // ---------------------------------------------------------------- svg
@@ -148,6 +151,15 @@
       }
     }
 
+    // forecast: the last known price, continued for a few hours
+    if (model.fcStart !== undefined) {
+      const x0 = X(model.fcStart), x1 = X(dataEnd);
+      o.push(`<rect x="${x0.toFixed(1)}" y="${m.t}" width="${(x1 - x0).toFixed(1)}" height="${ph}" fill="var(--secondary-text-color, #888)" opacity="0.05"/>`);
+      if (x1 - x0 > 40) {
+        o.push(`<text x="${((x0 + x1) / 2).toFixed(1)}" y="${m.t + 10}" text-anchor="middle" fill="var(--secondary-text-color, #888)">forecast</text>`);
+      }
+    }
+
     // SOC area (line is drawn over the bars later)
     let socLine = "";
     if (cfg.show_soc) {
@@ -182,7 +194,7 @@
     const gap = Math.min(1, qw * 0.12);
     slots.forEach((s) => {
       const y = Math.min(plotBottom, Y(s.p));
-      o.push(`<rect x="${(X(s.t) + gap).toFixed(2)}" y="${y.toFixed(1)}" width="${Math.max(0.5, qw - 2 * gap).toFixed(2)}" height="${(plotBottom - y).toFixed(1)}" fill="${colorFor(s.p, minS.p, maxS.p, s.past ? 0.35 : 0.95)}"/>`);
+      o.push(`<rect x="${(X(s.t) + gap).toFixed(2)}" y="${y.toFixed(1)}" width="${Math.max(0.5, qw - 2 * gap).toFixed(2)}" height="${(plotBottom - y).toFixed(1)}" fill="${colorFor(s.p, minS.p, maxS.p, s.past ? 0.35 : s.fc ? 0.3 : 0.95)}"/>`);
     });
 
     // discharge price (steps)
@@ -207,7 +219,7 @@
       if (s.act !== "C" && s.act !== "D" && s.act !== "S") return;
       const cx = X(s.t) + qw / 2, cy = Math.min(plotBottom, Y(s.p));
       const col = { C: C_CHARGE, D: C_DISCHARGE, S: C_SELL }[s.act];
-      const op = s.past ? 0.45 : 1;
+      const op = s.past || s.fc ? 0.45 : 1;
       o.push(`<g opacity="${op}">`);
       o.push(`<rect x="${X(s.t).toFixed(2)}" y="${strip.y}" width="${(qw + 0.3).toFixed(2)}" height="${strip.h}" fill="${col}"/>`);
       if (s.act === "C") {

@@ -22,6 +22,7 @@
           "max_soc": "Maximale SOC",
           "update_interval": "Herberekenen elke",
           "profit_pct": "Winstpercentage verkoop",
+          "sell_self_margin": "Eigen gebruik vóór verkopen",
           "sell_price_on_value": "Verkoopprijs op basis van terugladen",
           "estimate_after_horizon": "Prijzen na de bekende prijzen schatten"
         },
@@ -35,10 +36,11 @@
           "sell_price_sensor": "Prijzen voor teruglevering. Leeg = de inkoopprijs wordt gebruikt",
           "pv_power_sensor": "Voor de kostprijs: het deel van het laden dat de PV levert telt als zonne-energie. Leeg = elke SOC-stijging telt tegen de inkoopprijs",
           "profit_pct": "Verkoopprijs = (kostprijs accu-inhoud + wear cost & discharge margin) × (1 + percentage). Verkopen stel je in bij Battery discharge settings",
+          "sell_self_margin": "Boven de verkoopprijs (winstpercentage) mag op vol vermogen verkocht worden. De planner verkoopt dan in de best betalende kwartieren, maar alleen als de terugleverprijs minstens zoveel hoger is dan wat de stroom later in huis bespaart; anders blijft hij voor het huis. 0 = verkopen zodra het meer oplevert",
           "capacity_sensor": "Totale capaciteit in kWh of Wh",
           "soc_sensor": "Laadtoestand in %",
-          "sell_price_on_value": "Aan: verkoopprijs = (waarde van de stroom in de accu, dus wat later terugladen kost + slijtage & ontlaadmarge) × (1 + winstpercentage); verandert per kwartier, net als de ontlaadprijs. Uit: op basis van wat de huidige inhoud kostte (kostprijs accu-inhoud)",
-          "estimate_after_horizon": "De prijzen van morgen komen meestal 's middags. Aan: stroom die aan het eind van de bekende prijzen nog in de accu zit, wordt gewaardeerd alsof hij in de 12 uur daarna kan worden teruggeladen tegen de prijzen van dezelfde kwartieren een dag eerder (bijv. een goedkope nacht), zodat de accu ook bij gemiddelde prijzen wordt gebruikt als een goedkope nacht waarschijnlijk is. Deze schatting wordt alleen voor die waardering gebruikt; laden wordt alleen op bekende prijzen gepland. Uit: alleen de bekende prijzen tellen"
+          "sell_price_on_value": "Aan: verkoopprijs = (waarde van de stroom in de accu, dus wat later terugladen kost + slijtage & ontlaadmarge) × (1 + winstpercentage); wordt bij elke planning opnieuw berekend. Uit: op basis van wat de huidige inhoud kostte (kostprijs accu-inhoud)",
+          "estimate_after_horizon": "De prijzen van morgen komen meestal 's middags. Aan: de laatst bekende prijs wordt nog 4 uur doorgetrokken, en stroom die daarna nog in de accu zit, wordt gewaardeerd alsof hij in de 12 uur daarna kan worden teruggeladen tegen de prijzen van dezelfde kwartieren een dag eerder (bijv. een goedkope nacht), zodat de accu ook bij gemiddelde prijzen wordt gebruikt als een goedkope nacht waarschijnlijk is. Laden en verkopen gebeurt alleen op bekende prijzen. Uit: alleen de bekende prijzen tellen"
         }
       }
     },
@@ -75,6 +77,7 @@
           "max_soc": "Maximale SOC",
           "update_interval": "Herberekenen elke",
           "profit_pct": "Winstpercentage verkoop",
+          "sell_self_margin": "Eigen gebruik vóór verkopen",
           "sell_price_on_value": "Verkoopprijs op basis van terugladen",
           "estimate_after_horizon": "Prijzen na de bekende prijzen schatten"
         },
@@ -88,8 +91,9 @@
           "sell_price_sensor": "Prijzen voor teruglevering. Leeg = de inkoopprijs wordt gebruikt",
           "pv_power_sensor": "Voor de kostprijs: het deel van het laden dat de PV levert telt als zonne-energie. Leeg = elke SOC-stijging telt tegen de inkoopprijs",
           "profit_pct": "Verkoopprijs = (kostprijs accu-inhoud + wear cost & discharge margin) × (1 + percentage). Verkopen stel je in bij Battery discharge settings",
-          "sell_price_on_value": "Aan: verkoopprijs = (waarde van de stroom in de accu, dus wat later terugladen kost + slijtage & ontlaadmarge) × (1 + winstpercentage); verandert per kwartier, net als de ontlaadprijs. Uit: op basis van wat de huidige inhoud kostte (kostprijs accu-inhoud)",
-          "estimate_after_horizon": "De prijzen van morgen komen meestal 's middags. Aan: stroom die aan het eind van de bekende prijzen nog in de accu zit, wordt gewaardeerd alsof hij in de 12 uur daarna kan worden teruggeladen tegen de prijzen van dezelfde kwartieren een dag eerder (bijv. een goedkope nacht), zodat de accu ook bij gemiddelde prijzen wordt gebruikt als een goedkope nacht waarschijnlijk is. Deze schatting wordt alleen voor die waardering gebruikt; laden wordt alleen op bekende prijzen gepland. Uit: alleen de bekende prijzen tellen"
+          "sell_self_margin": "Boven de verkoopprijs (winstpercentage) mag op vol vermogen verkocht worden. De planner verkoopt dan in de best betalende kwartieren, maar alleen als de terugleverprijs minstens zoveel hoger is dan wat de stroom later in huis bespaart; anders blijft hij voor het huis. 0 = verkopen zodra het meer oplevert",
+          "sell_price_on_value": "Aan: verkoopprijs = (waarde van de stroom in de accu, dus wat later terugladen kost + slijtage & ontlaadmarge) × (1 + winstpercentage); wordt bij elke planning opnieuw berekend. Uit: op basis van wat de huidige inhoud kostte (kostprijs accu-inhoud)",
+          "estimate_after_horizon": "De prijzen van morgen komen meestal 's middags. Aan: de laatst bekende prijs wordt nog 4 uur doorgetrokken, en stroom die daarna nog in de accu zit, wordt gewaardeerd alsof hij in de 12 uur daarna kan worden teruggeladen tegen de prijzen van dezelfde kwartieren een dag eerder (bijv. een goedkope nacht), zodat de accu ook bij gemiddelde prijzen wordt gebruikt als een goedkope nacht waarschijnlijk is. Laden en verkopen gebeurt alleen op bekende prijzen. Uit: alleen de bekende prijzen tellen"
         }
       },
       "control": {
@@ -134,7 +138,7 @@
       },
       "discharge": {
         "title": "Battery discharge settings",
-        "description": "Gebruikt de accu-aansturing uit Grid & Battery settings:\n• modus-entiteit {mode_entity} → optie \"{discharge_option}\"\n• vermogens-entiteit {power_entity}\nen de netmeter: {export_entity} (teruglevering) / {import_entity} (afname).\n\nBoven de ontlaadprijs levert de accu precies het huisverbruik (netafname naar 0 W: elke 3 s meten, bijsturen met de gekozen reactiesnelheid). Boven de verkoopprijs ontlaadt hij op vol vermogen en levert terug. Op of onder de ontlaadprijs, of terwijl de auto laadt, gaat het vermogen naar 0 W. Alleen actief als 'Accu-plan uitvoeren' aan staat.",
+        "description": "Gebruikt de accu-aansturing uit Grid & Battery settings:\n• modus-entiteit {mode_entity} → optie \"{discharge_option}\"\n• vermogens-entiteit {power_entity}\nen de netmeter: {export_entity} (teruglevering) / {import_entity} (afname).\n\nBoven de ontlaadprijs levert de accu precies het huisverbruik (netafname naar 0 W: elke 3 s meten, bijsturen met de gekozen reactiesnelheid). In de verkoopkwartieren die de planner kiest (de best betalende kwartieren boven de verkoopprijs) ontlaadt hij op vol vermogen en levert terug. Op of onder de ontlaadprijs, of terwijl de auto laadt, gaat het vermogen naar 0 W. Alleen actief als 'Accu-plan uitvoeren' aan staat.",
         "data": {
           "discharge_enabled": "Ontladen aansturen",
           "discharge_min_soc": "Niet ontladen onder SOC",
@@ -149,7 +153,7 @@
         },
         "data_description": {
           "discharge_min_power": "Onder dit doelvermogen wordt 0 W gestuurd",
-          "discharge_sell_enabled": "Aan: boven de verkoopprijs ontlaadt de accu op vol vermogen (Vermogen bij verkopen) en levert terug aan het net; het laadplan plant ook verkoop. Uit: de accu levert nooit terug, hij ontlaadt alleen naar je eigen verbruik en de planner plant geen verkoop. Verkoopprijs = (kostprijs accu-inhoud + slijtage & ontlaadmarge) × (1 + winstpercentage), zie de sensor Verkoopprijs",
+          "discharge_sell_enabled": "Aan: de planner kiest de best betalende kwartieren boven de verkoopprijs, alleen als verkopen meer oplevert dan de energie later zelf gebruiken; in die kwartieren ontlaadt de accu op vol vermogen (Vermogen bij verkopen) en levert terug aan het net. Uit: de accu levert nooit terug, hij ontlaadt alleen naar je eigen verbruik en de planner plant geen verkoop. Verkoopprijs = (kostprijs accu-inhoud + slijtage & ontlaadmarge) × (1 + winstpercentage), zie de sensor Verkoopprijs",
           "discharge_hysteresis": "Eenmaal aan het ontladen blijft hij ontladen tot de prijs meer dan dit onder de ontlaadprijs zakt (voorkomt aan/uit-wisselen doordat de ontlaadprijs met de SOC meebeweegt)",
           "discharge_speed": "Hoe snel het ontlaadvermogen veranderingen in verbruik volgt. Langzaam: korte pieken (waterkoker, oven die schakelt) worden genegeerd, alleen langere veranderingen worden gevolgd (1 = elke 60 s bijsturen). Snel: volgt ook kortere pieken (10 = elke 5 s). Standaard 4 = elke 20 s bijsturen met 0,25 × de afname",
           "discharge_car_block": "Boven 0 W op de laadpaalsensor ontlaadt de accu niet (0 W), zodat de auto niet uit de accu wordt geladen",
