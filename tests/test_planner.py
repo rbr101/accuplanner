@@ -246,3 +246,10 @@ def test_sells_at_the_sell_power_not_the_planning_discharge_power():
     r = P.plan(now, _two_peaks(), 10.0, 80, PROFILE, None, TZ, s, 0.404)
     assert r["sell_now"] is True
     assert r["discharge_power"] > 3000
+
+
+def test_savings_subtract_wear():
+    """1 kWh delivered at 0.50 with a stored energy cost of 0.30 and 5 ct wear saves 0.15."""
+    st = P.CostState(avg=0.30, kwh=10, t=0)
+    saved = st.step(9, 900, lambda d, h, t: 0.4, lambda ts: 0.50, 0.05)
+    assert saved == (pytest.approx(0.15), 1)

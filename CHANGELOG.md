@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.21.3] - 2026-12-03
+
+### Fixed
+- **Total savings is now revenue minus all costs:** the wear cost & discharge margin (default 5 ct per kWh delivered) is subtracted, in addition to the stored energy cost (charging cost incl. efficiency). Energy sold is valued at the feed-in price (sell price sensor) instead of the purchase price. Days already counted keep their old value; new savings are counted this way (also when the history is filled in from the recorder). Attribute `last_saving` shows the `wear`.
+
 ## [1.21.2] - 2026-12-03
 
 ### Fixed

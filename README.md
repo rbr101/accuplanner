@@ -237,7 +237,7 @@ max_steps: 12        # number of SOC changes before 'show all' appears
 
 ## Savings
 
-Every kWh the battery delivers yields (purchase price of that quarter − stored energy cost); the cost already includes charging cost and efficiency. A discharge that spans two quarters is split over both prices. Standby SOC drops (battery holding at 0 W, charging, waiting for solar) are not counted. Daily totals are stored and, on first start, filled in from the recorder history (10 days by default).
+Every kWh the battery delivers yields (value − stored energy cost − wear cost & discharge margin). The value is the purchase price of that quarter, or while selling the feed-in price (sell price sensor, otherwise the purchase price). The stored energy cost already includes charging cost and efficiency. *Example:* 1 kWh at €1.20 with a stored energy cost of €0.40 and 5 ct wear saves €0.75. A discharge that spans two quarters is split over both prices. Standby SOC drops (battery holding at 0 W, charging, waiting for solar) are not counted. Daily totals are stored and, on first start, filled in from the recorder history (10 days by default).
 
 Per period, without extra sensors, with the standard HA cards on **Total savings** (check the entity ID under Settings → Entities):
 

@@ -179,14 +179,15 @@ class CostState:
         ts: float,
         unit_cost_fn: Callable[[float, float, float], float | None],
         value_fn: Callable[[float], float | None] | None = None,
+        wear: float = 0.0,
     ) -> tuple[float, float] | None:
         """Process a new battery content e (kWh) at time ts.
 
         unit_cost_fn(delta_kwh, hours, mid_time) returns the cost per kWh in the
         battery for a rise (None = unknown, not counted).
         value_fn(time) returns what a kWh out of the battery is worth at that moment
-        (the purchase price). When discharging, step returns (savings EUR, kWh):
-        kWh x (value - cost).
+        (the purchase price, or the feed-in price while selling). When discharging, step
+        returns (savings EUR, kWh): kWh x (value - cost - wear).
         """
         result = None
         if self.kwh is not None and self.t is not None and ts > self.t:
@@ -202,7 +203,7 @@ class CostState:
             elif delta < -0.01 and value_fn is not None and self.avg is not None:
                 value = interval_price(value_fn, self.t, ts)
                 if value is not None:
-                    result = (-delta * (value - self.avg), -delta)
+                    result = (-delta * (value - self.avg - wear), -delta)
         self.kwh = e
         self.t = ts
         return result
@@ -321,11 +322,12 @@ def reconstruct_cost(
     value_fn: Callable[[float], float | None] | None = None,
     ledger: SavingsLedger | None = None,
     tz: tzinfo | None = None,
+    wear: float = 0.0,
 ) -> CostState:
     """Calculate the stored energy cost (and optionally the savings per day) from the SOC history."""
     st = CostState()
     for ts, soc in sorted(soc_points):
-        saved = st.step(capacity * min(100.0, max(0.0, soc)) / 100, ts, unit_cost_fn, value_fn)
+        saved = st.step(capacity * min(100.0, max(0.0, soc)) / 100, ts, unit_cost_fn, value_fn, wear)
         if saved and ledger is not None and tz is not None:
             ledger.add(ts, saved[0], saved[1], tz)
     st.source = "history" if st.avg is not None else "none"

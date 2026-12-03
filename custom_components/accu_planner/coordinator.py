@@ -236,7 +236,8 @@ class AccuPlannerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         ledger = SavingsLedger()
         tz = dt_util.get_default_time_zone()
         result = reconstruct_cost(
-            soc_pts, capacity, self._unit_cost_fn(price_at, pv_at), value_fn=price_at, ledger=ledger, tz=tz
+            soc_pts, capacity, self._unit_cost_fn(price_at, pv_at), value_fn=price_at, ledger=ledger, tz=tz,
+            wear=float(self.conf[CONF_WEAR_COST]) / 100,
         )
         if self.cost.avg is None and result.avg is not None:
             self.cost = result
@@ -272,13 +273,26 @@ class AccuPlannerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         count = supplying or self._was_supplying
         self._was_supplying = supplying
         price_at = lambda ts: prices.get(q_start(ts))  # noqa: E731
-        saved = self.cost.step(e0, now_ts, self._unit_cost_fn(price_at, pv_at), price_at if count else None)
+        # savings = value of the delivered energy - stored energy cost - wear. While selling the energy
+        # is worth the feed-in price (sell price sensor), otherwise the purchase price it replaces.
+        selling = ex is not None and ex.enabled and ex.target == "dis_sell"
+        sell = self.sell_cache if selling and self.sell_cache else None
+
+        def value_at(ts: float) -> float | None:
+            q = q_start(ts)
+            return sell.get(q, prices.get(q)) if sell else prices.get(q)
+
+        saved = self.cost.step(
+            e0, now_ts, self._unit_cost_fn(price_at, pv_at), value_at if count else None,
+            float(self.conf[CONF_WEAR_COST]) / 100,
+        )
         if saved:
             self.ledger.add(now_ts, saved[0], saved[1], dt_util.get_default_time_zone())
             self.last_saving = {
                 "at": dt_util.utc_from_timestamp(now_ts).isoformat(),
                 "kwh": round(saved[1], 3),
-                "price": round(saved[0] / saved[1] + (self.cost.avg or 0), 4),
+                "price": round(saved[0] / saved[1] + (self.cost.avg or 0) + float(self.conf[CONF_WEAR_COST]) / 100, 4),
+                "wear": round(float(self.conf[CONF_WEAR_COST]) / 100 * saved[1], 4),
                 "stored_energy_cost": round(self.cost.avg or 0, 4),
                 "saved_eur": round(saved[0], 4),
             }
