@@ -101,6 +101,7 @@ class PlanExecutor:
             max_out=float(self._conf(CONF_DIS_MAX_POWER) or 3500),
         )
         self.discharge_status: str | None = None
+        self._sell_quarter: int | None = None  # start of the quarter in which selling started
         self._dis_last_active = 0.0  # time.monotonic() of the last discharge to consumption
 
     # ------------------------------------------------------------ levenscyclus
@@ -285,8 +286,17 @@ class PlanExecutor:
         price, thr = self._price("price_now"), self._price("discharge_price")
         if price is None or thr is None:
             return None
-        # selling follows the plan: only in the quarters the planner picked as the best to sell
+        # selling follows the plan: only in the quarters the planner picked as the best to sell.
+        # In the last 2 minutes of a quarter the plan can drop a sale (too little time left for one
+        # calculation step): keep selling then while the plan still discharges.
+        now = dt_util.utcnow().timestamp()
+        quarter = int(now // 900 * 900)
         sell_now = bool(self._conf(CONF_DIS_SELL_ENABLED) and self._price("sell_now"))
+        if sell_now:
+            self._sell_quarter = quarter
+        elif (self._conf(CONF_DIS_SELL_ENABLED) and self.target == "dis_sell" and self._sell_quarter == quarter
+              and now - quarter >= 780 and (self.coordinator.data or {}).get("mode") == "discharge"):
+            sell_now = True
         # hysteresis: once discharging, only stop when the price drops clearly below the threshold
         hyst = float(self._conf(CONF_DIS_HYSTERESIS) or 0) / 100
         discharging = self.target in ("dis", "dis_sell")
@@ -346,10 +356,8 @@ class PlanExecutor:
         if mode == "dis":
             return self._conf(CONF_CTRL_OPT_DISCHARGE), float(self.discharge.output)
         if mode == "dis_sell":
-            # the planned power for this quarter (less than the sell power when only part is sold)
-            sell_w = float(self._conf(CONF_DIS_SELL_POWER) or 3500)
-            planned = data.get("discharge_power")
-            return self._conf(CONF_CTRL_OPT_DISCHARGE), min(sell_w, float(planned)) if planned else sell_w
+            # always the sell power: the plan decides in which quarters, not how fast
+            return self._conf(CONF_CTRL_OPT_DISCHARGE), float(self._conf(CONF_DIS_SELL_POWER) or 3500)
         if mode == "dis_hold":
             return None, 0.0
         if mode == "solar":

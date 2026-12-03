@@ -237,3 +237,12 @@ def test_no_charging_to_sell_below_the_margin():
     r = _expensive_day(profit_ct=40)
     assert r["planned_export_kwh"] == 0
     assert r["planned_grid_charge_kwh"] > 0  # still worth charging for own use at 1.30 (17-20)
+
+
+def test_sells_at_the_sell_power_not_the_planning_discharge_power():
+    """Planning discharge power 2500 W, sell power 3500 W: a sell quarter uses the sell power."""
+    now = datetime(2026, 12, 3, 18, 1, tzinfo=TZ).timestamp()
+    s = _settings(wear_ct=5, profit_pct=20, discharge_w=2500, sell_w=3500)
+    r = P.plan(now, _two_peaks(), 10.0, 80, PROFILE, None, TZ, s, 0.404)
+    assert r["sell_now"] is True
+    assert r["discharge_power"] > 3000
