@@ -7,6 +7,7 @@
 
 ### Changed
 - The switch **Sell energy above sell price** is renamed **Allow selling** (same setting, entity ID unchanged), with a description that matches how selling works since 1.20: the best-paying quarters that make the minimum sell profit and beat own use.
+- **README:** every setting with its default and a description, grouped per Configure section, plus one table of all controls on the device page. Outdated parts updated (sell price, total savings, history of 7 days).
 
 ## [1.21.2] - 2026-12-03
 
