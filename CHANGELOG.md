@@ -5,6 +5,9 @@
 ### Fixed
 - **Total savings is now revenue minus all costs:** the wear cost & discharge margin (default 5 ct per kWh delivered) is subtracted, in addition to the stored energy cost (charging cost incl. efficiency). Energy sold is valued at the feed-in price (sell price sensor) instead of the purchase price. Days already counted keep their old value; new savings are counted this way (also when the history is filled in from the recorder). Attribute `last_saving` shows the `wear`.
 
+### Changed
+- The switch **Sell energy above sell price** is renamed **Allow selling** (same setting, entity ID unchanged), with a description that matches how selling works since 1.20: the best-paying quarters that make the minimum sell profit and beat own use.
+
 ## [1.21.2] - 2026-12-03
 
 ### Fixed
