@@ -143,7 +143,7 @@ Executed while the **Execute battery plan** switch is on (its state is kept acro
 With its own on/off switch (default off). Works like the original Node-RED discharge flow and uses the battery control and grid meter from Grid & Battery settings; the form shows which entities:
 
 - **price > discharge price** and SOC above the minimum: mode `discharge`, the power follows the consumption so that grid import goes towards 0 W (measure import − export every 3 s, adjust at the chosen reaction speed (default every 20 s by 0.25 × the average), limited 0 – max, 0 W below 100 W, rounded to 50 W, only sent on ≥ 100 W change; after 5 cycles against a limit it takes over the current battery setting). On start it continues from the current discharge power (not from 0 W) and after a short interruption (< 10 min) from its last value;
-- **a planned sell quarter** (purple in the chart): discharge at the planned power (at most *Power when selling*, default 3500 W) = export. The planner picks these quarters: above the sell price, the best-paying ones, and only when selling beats using the energy in the house later;
+- **a planned sell quarter** (purple in the chart): discharge at *Power when selling* (default 3500 W) = export. The planner picks these quarters: above the sell price, the best-paying ones, and only when selling beats using the energy in the house later;
 - **price ≤ discharge price**, or the car is charging (and no solar surplus charging): power 0 W.
 
 | Setting | Default |

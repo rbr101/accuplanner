@@ -501,7 +501,8 @@ def plan(
             # what it would cost to recharge it later (the optimisation already accounts for that)
             sell_ok = sl.sell is not None
             if sell_ok:  # selling: the battery delivers the sell power (or the house load if higher)
-                sell_out = min(max_out, max(sl.load, s.sell_w / 1000 * sl.hours))
+                # the execution discharges at the sell power (also above the planning discharge power)
+                sell_out = max(sl.load, s.sell_w / 1000 * sl.hours)
                 out_steps = max(load_steps, int(sell_out / STEP + 1e-9))
             else:
                 out_steps = load_steps
@@ -613,7 +614,8 @@ def plan(
     else:
         mode = "idle"
     charge_w = round(min(s.charge_w, c_in[0] / eff / cur.hours * 1000)) if mode == "charge" else 0
-    discharge_w = round(min(s.discharge_w, d_out[0] / cur.hours * 1000)) if mode == "discharge" else 0
+    max_w = max(s.discharge_w, s.sell_w) if export[0] > 0.001 else s.discharge_w
+    discharge_w = round(min(max_w, d_out[0] / cur.hours * 1000)) if mode == "discharge" else 0
 
     # past quarters (only for the chart)
     past: list[int] = []

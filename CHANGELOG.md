@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.21.2] - 2026-12-03
+
+### Fixed
+- **Selling at the sell power again:** in a sell quarter the battery is set to *Power when selling* (default 3500 W), like before 1.20. Since 1.20 the planned power for the quarter was sent instead, which could be lower (e.g. 2524 W).
+- The planner plans selling at *Power when selling*, also when *Discharge power* (Planning) is lower.
+- Selling no longer drops out in the last minute of a sell quarter (too little time left for one calculation step).
+
 ## [1.21.1] - 2026-12-02
 
 ### Changed
