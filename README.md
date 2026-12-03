@@ -228,7 +228,7 @@ The **Charge plan** card explains the current sell price in its *Sell price* row
 | Stored energy cost | Weighted average price per kWh **in** the battery (incl. efficiency losses). Attribute `source`: history / live / manual / estimate |
 | SOC end of plan | Expected SOC at the end of the known prices |
 | Expected savings | What the plan yields until the end of the known prices (€): avoided purchase + export − charging cost, corrected for more/less stored energy at the end. Attribute `after_wear` |
-| Total savings | Running total of the actual savings (€, `state_class: total` → long-term statistics): per kWh delivered by the battery (SOC drop) the purchase price of **that quarter** (while selling the feed-in price) − the stored energy cost − wear cost & discharge margin, see [Savings](#savings). SOC drops while the battery holds (0 W), charges or waits for solar are standby consumption and do not count. Attributes: `today`, `yesterday`, `this_week`, `previous_week`, `this_month`, `previous_month`, `kwh_from_battery`, `saved_per_kwh` and `last_discharge` (kWh, price, cost, saved) |
+| Total savings | Running total of the actual savings (€, `state_class: total` → long-term statistics): per kWh delivered by the battery (SOC drop) the purchase price of **that quarter** (while selling the feed-in price) − the stored energy cost − wear cost & discharge margin, see [Savings](#savings). SOC drops while the battery holds (0 W), charges or waits for solar are standby consumption and do not count. Attributes per period (`today` … `this_year`, `previous_year`, `last_365_days`, see [Savings](#savings)), `kwh_from_battery`, `saved_per_kwh` and `last_discharge` (kWh, price, cost, saved) |
 
 ## Dashboard cards
 
@@ -262,7 +262,9 @@ max_steps: 12        # number of SOC changes before 'show all' appears
 
 ## Savings
 
-Every kWh the battery delivers yields (value − stored energy cost − wear cost & discharge margin). The value is the purchase price of that quarter, or while selling the feed-in price (sell price sensor, otherwise the purchase price). The stored energy cost already includes charging cost and efficiency. *Example:* 1 kWh at €1.20 with a stored energy cost of €0.40 and 5 ct wear saves €0.75. A discharge that spans two quarters is split over both prices. Standby SOC drops (battery holding at 0 W, charging, waiting for solar) are not counted. Daily totals are stored and, on first start, filled in from the recorder history (last 7 days).
+Every kWh the battery delivers yields (value − stored energy cost − wear cost & discharge margin). The value is the purchase price of that quarter, or while selling the feed-in price (sell price sensor, otherwise the purchase price). The stored energy cost already includes charging cost and efficiency. *Example:* 1 kWh at €1.20 with a stored energy cost of €0.40 and 5 ct wear saves €0.75. A discharge that spans two quarters is split over both prices. Standby SOC drops (battery holding at 0 W, charging, waiting for solar) are not counted. Daily totals are stored for up to 10 years. On first start (no savings stored yet) they are filled in from the recorder history, as far back as the recorder keeps it (`purge_keep_days`, default 10 days; at least 7, at most 365).
+
+The **Total savings** sensor has an attribute per period: `today`, `yesterday`, `this_week`, `previous_week`, `this_month`, `previous_month`, `this_year`, `previous_year`, `last_7_days`, `last_30_days`, `last_365_days`, plus `total`. The Charge plan card shows today, yesterday, this/last week, month and year, and the total.
 
 Per period, without extra sensors, with the standard HA cards on **Total savings** (check the entity ID under Settings → Entities):
 
@@ -300,9 +302,19 @@ cards:
     name: Last month
     stat_type: change
     period: { calendar: { period: month, offset: -1 } }
+  - type: statistic
+    entity: sensor.accu_planner_total_savings
+    name: This year
+    stat_type: change
+    period: { calendar: { period: year } }
+  - type: statistic
+    entity: sensor.accu_planner_total_savings
+    name: Last year
+    stat_type: change
+    period: { calendar: { period: year, offset: -1 } }
 ```
 
-Bar chart per day (or `period: week` / `month`):
+Bar chart per day (or `period: week` / `month`; per month over the last year: `period: month` with `days_to_show: 365`):
 
 ```yaml
 type: statistics-graph
@@ -313,7 +325,7 @@ chart_type: bar
 days_to_show: 30
 ```
 
-HA statistics start when the sensor is created; the attributes also contain the days filled in from history.
+HA long-term statistics are kept forever (they are not purged with the recorder history) and start when the sensor is created; the attributes also contain the days filled in from history.
 
 ## Stored energy cost
 

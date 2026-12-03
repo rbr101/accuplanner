@@ -253,3 +253,16 @@ def test_savings_subtract_wear():
     st = P.CostState(avg=0.30, kwh=10, t=0)
     saved = st.step(9, 900, lambda d, h, t: 0.4, lambda ts: 0.50, 0.05)
     assert saved == (pytest.approx(0.15), 1)
+
+
+def test_savings_ledger_years():
+    led = P.SavingsLedger()
+    now = datetime(2026, 12, 3, 12, 0, tzinfo=TZ).timestamp()
+    led.add(now, 2.0, 4.0, TZ)
+    led.add(datetime(2026, 1, 5, 12, 0, tzinfo=TZ).timestamp(), 1.0, 2.0, TZ)
+    led.add(datetime(2025, 6, 1, 12, 0, tzinfo=TZ).timestamp(), 0.5, 1.0, TZ)
+    s = led.summary(now, TZ)
+    assert s["this_year"]["eur"] == 3.0
+    assert s["previous_year"]["eur"] == 0.5
+    assert s["last_365_days"]["eur"] == 1.0  # 5 Jan 2026 is within, today and June 2025 are not
+    assert s["total"] == 3.5

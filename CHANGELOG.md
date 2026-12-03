@@ -5,6 +5,9 @@
 ### Fixed
 - **Total savings is now revenue minus all costs:** the wear cost & discharge margin (default 5 ct per kWh delivered) is subtracted, in addition to the stored energy cost (charging cost incl. efficiency). Energy sold is valued at the feed-in price (sell price sensor) instead of the purchase price. Days already counted keep their old value; new savings are counted this way (also when the history is filled in from the recorder). Attribute `last_saving` shows the `wear`.
 
+### Added
+- **Savings per year:** daily savings are kept for 10 years (was 400 days). New periods `this_year`, `previous_year` and `last_365_days` (attributes of Total savings, and this/last year and the total in the Charge plan card). On first start the savings are filled in from the recorder as far back as it keeps history (at least 7, at most 365 days) instead of 7 days.
+
 ### Changed
 - The switch **Sell energy above sell price** is renamed **Allow selling** (same setting, entity ID unchanged), with a description that matches how selling works since 1.20: the best-paying quarters that make the minimum sell profit and beat own use.
 - **README:** every setting with its default and a description, grouped per Configure section, plus one table of all controls on the device page. Outdated parts updated (sell price, total savings, history of 7 days).

@@ -229,7 +229,7 @@ class SavingsLedger:
 
     days: dict[str, list[float]] = field(default_factory=dict)
     total: float = 0.0
-    MAX_DAYS = 400
+    MAX_DAYS = 3660  # 10 years of daily totals
 
     def add(self, ts: float, eur: float, kwh: float, tz: tzinfo) -> None:
         day = datetime.fromtimestamp(ts, tz).date().isoformat()
@@ -255,7 +255,7 @@ class SavingsLedger:
     def summary(self, now: float, tz: tzinfo) -> dict[str, Any]:
         today = datetime.fromtimestamp(now, tz).date()
         yday = today - timedelta(days=1)
-        week_start = today - timedelta(days=today.weekday() + 7)  # maandag vorige week
+        week_start = today - timedelta(days=today.weekday() + 7)  # Monday of last week
         month_last = today.replace(day=1) - timedelta(days=1)
         out = {}
         for key, first, last in (
@@ -267,6 +267,9 @@ class SavingsLedger:
             ("last_30_days", today - timedelta(days=30), yday),
             ("previous_week", week_start, week_start + timedelta(days=6)),
             ("previous_month", month_last.replace(day=1), month_last),
+            ("this_year", today.replace(month=1, day=1), today),
+            ("last_365_days", today - timedelta(days=365), yday),
+            ("previous_year", date(today.year - 1, 1, 1), date(today.year - 1, 12, 31)),
         ):
             eur, kwh, n = self._sum(first, last)
             out[key] = {"eur": eur, "kwh": kwh, "days_with_data": n, "from": first.isoformat(), "to": last.isoformat()}
