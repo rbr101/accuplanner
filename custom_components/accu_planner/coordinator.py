@@ -59,7 +59,8 @@ from .planner import (
 
 _LOGGER = logging.getLogger(__name__)
 
-COST_HISTORY_DAYS = 7
+COST_HISTORY_DAYS = 7  # minimum; the history goes back as far as the recorder keeps it (max 365 days)
+MAX_HISTORY_DAYS = 365
 STORE_FORMAT = 2  # stored costs of older versions are ignored
 HISTORY_KEEP_S = 26 * 3600  # keep prices and the quarter log this long (the chart shows up to 24 hours back)
 
@@ -192,7 +193,12 @@ class AccuPlannerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         c = self.conf
         soc_id, price_id, pv_id = c[CONF_SOC_SENSOR], c[CONF_PRICE_SENSOR], c.get(CONF_PV_POWER_SENSOR) or None
         ids = [i for i in (soc_id, price_id, pv_id) if i]
-        start = dt_util.utcnow() - timedelta(days=COST_HISTORY_DAYS)
+        days = COST_HISTORY_DAYS
+        try:
+            days = max(days, min(MAX_HISTORY_DAYS, int(get_instance(self.hass).keep_days)))
+        except (AttributeError, TypeError, ValueError):
+            pass
+        start = dt_util.utcnow() - timedelta(days=days)
         hist = await get_instance(self.hass).async_add_executor_job(
             partial(
                 history.get_significant_states,
@@ -236,12 +242,13 @@ class AccuPlannerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         ledger = SavingsLedger()
         tz = dt_util.get_default_time_zone()
         result = reconstruct_cost(
-            soc_pts, capacity, self._unit_cost_fn(price_at, pv_at), value_fn=price_at, ledger=ledger, tz=tz
+            soc_pts, capacity, self._unit_cost_fn(price_at, pv_at), value_fn=price_at, ledger=ledger, tz=tz,
+            wear=float(self.conf[CONF_WEAR_COST]) / 100,
         )
         if self.cost.avg is None and result.avg is not None:
             self.cost = result
             _LOGGER.info(
-                "Stored energy cost calculated from %d days of history: %.4f EUR/kWh", COST_HISTORY_DAYS, result.avg
+                "Stored energy cost calculated from %d days of history: %.4f EUR/kWh", days, result.avg
             )
         if fill_ledger and ledger.days:
             self.ledger = ledger
@@ -272,13 +279,26 @@ class AccuPlannerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         count = supplying or self._was_supplying
         self._was_supplying = supplying
         price_at = lambda ts: prices.get(q_start(ts))  # noqa: E731
-        saved = self.cost.step(e0, now_ts, self._unit_cost_fn(price_at, pv_at), price_at if count else None)
+        # savings = value of the delivered energy - stored energy cost - wear. While selling the energy
+        # is worth the feed-in price (sell price sensor), otherwise the purchase price it replaces.
+        selling = ex is not None and ex.enabled and ex.target == "dis_sell"
+        sell = self.sell_cache if selling and self.sell_cache else None
+
+        def value_at(ts: float) -> float | None:
+            q = q_start(ts)
+            return sell.get(q, prices.get(q)) if sell else prices.get(q)
+
+        saved = self.cost.step(
+            e0, now_ts, self._unit_cost_fn(price_at, pv_at), value_at if count else None,
+            float(self.conf[CONF_WEAR_COST]) / 100,
+        )
         if saved:
             self.ledger.add(now_ts, saved[0], saved[1], dt_util.get_default_time_zone())
             self.last_saving = {
                 "at": dt_util.utc_from_timestamp(now_ts).isoformat(),
                 "kwh": round(saved[1], 3),
-                "price": round(saved[0] / saved[1] + (self.cost.avg or 0), 4),
+                "price": round(saved[0] / saved[1] + (self.cost.avg or 0) + float(self.conf[CONF_WEAR_COST]) / 100, 4),
+                "wear": round(float(self.conf[CONF_WEAR_COST]) / 100 * saved[1], 4),
                 "stored_energy_cost": round(self.cost.avg or 0, 4),
                 "saved_eur": round(saved[0], 4),
             }
@@ -430,7 +450,9 @@ class AccuPlannerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "icon": "💶", "kind": "saved",
             "title": f"Saved: today €{sav['today']['eur']:.2f} · yesterday €{sav['yesterday']['eur']:.2f}",
             "sub": f"this week €{sav['this_week']['eur']:.2f} · last week €{sav['previous_week']['eur']:.2f} · "
-                   f"this month €{sav['this_month']['eur']:.2f} · last month €{sav['previous_month']['eur']:.2f}",
+                   f"this month €{sav['this_month']['eur']:.2f} · last month €{sav['previous_month']['eur']:.2f} · "
+                   f"this year €{sav['this_year']['eur']:.2f} · last year €{sav['previous_year']['eur']:.2f} · "
+                   f"total €{sav['total']:.2f}",
         }
         idx = next((i for i, r in enumerate(result["report"]) if r.get("kind") == "savings"), len(result["report"]))
         result["report"].insert(idx + 1, row)
