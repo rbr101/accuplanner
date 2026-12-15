@@ -135,7 +135,7 @@ What the planner knows about prices, your consumption and the battery, and what 
 
 | Setting | Default | Description |
 |---|---|---|
-| Emergency reserve | off | On: when the known prices drop below the reserve price, the battery is charged to at least the reserve SOC, so there is energy for an emergency such as a power cut. The planner charges in the **cheapest quarters below the reserve price** and makes sure the reserve SOC is reached at the end of the last of those quarters. It never charges above the reserve price for it; if those quarters are not enough, it charges as far as they allow (the charge plan says so). After that the battery is used as usual, also below the reserve SOC. Needs *Charge by plan* (Battery charge settings) to be carried out. |
+| Emergency reserve | off | On: when the known prices drop below the reserve price, the battery is charged to at least the reserve SOC, so there is energy for an emergency such as a power cut. The planner charges in the **cheapest quarters below the reserve price** and makes sure the reserve SOC is reached at the end of the last of those quarters. It never charges above the reserve price for it; if those quarters are not enough to reach the reserve SOC from the minimum SOC, the target is what they can reach (the charge plan says so). Discharging before the cheap quarters stays possible; it then charges more in them. After that the battery is used as usual, also below the reserve SOC. Needs *Charge by plan* (Battery charge settings) to be carried out. |
 | Emergency reserve below price | 30 ct/kWh | Below this purchase price the reserve is charged. |
 | Emergency reserve SOC | 80 % | The SOC the battery is charged to. |
 

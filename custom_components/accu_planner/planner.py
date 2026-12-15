@@ -489,17 +489,21 @@ def plan(
 
     V_end = V
     INF = 1e18
+    # the discharge price never needs to be above the highest price: the battery would not discharge
+    # anyway. Keeps the chart and sensors readable when the emergency reserve makes the value very high.
+    thr_cap = max(max(sl.price for sl in slots), max((sl.quote or 0) for sl in slots)) + extra + 0.01
 
     # ---- emergency reserve: when known quarters are below the reserve price, the battery must be at
     # least at reserve_soc after the last of them. The optimiser then charges in the cheapest of those
-    # quarters. The target is capped to what charging in those quarters can reach, so it never charges
-    # above the reserve price for it. After that the battery is used as usual (also below the reserve).
+    # quarters. The target is capped to what charging in those quarters can reach from the minimum SOC,
+    # so it never charges above the reserve price for it and discharging before the cheap quarters stays
+    # possible (only charging is required). After that the battery is used as usual.
     reserve_at, reserve_k, reserve_pen = None, 0, None
     if s.reserve_enabled:
         cheap = [i for i in range(nk) if slots[i].price < s.reserve_price]
         if cheap:
             reserve_at = cheap[-1] + 1  # boundary after the last cheap quarter
-            reachable = k0 + sum(int(slots[i].max_in / STEP + 1e-9) for i in cheap)
+            reachable = kmin + sum(int(slots[i].max_in / STEP + 1e-9) for i in cheap)
             reserve_k = min(kmax, round(capacity * min(100.0, s.reserve_soc) / 100 / STEP), reachable)
             reserve_pen = np.maximum(0, reserve_k - np.arange(kmax + 1)) * STEP * 5.0  # EUR 5 per kWh short
 
@@ -567,7 +571,7 @@ def plan(
         for i in range(n):
             kk = path[i + 1] + 1 if path[i + 1] < path[i] else path[i + 1]
             kk = max(kmin + 1, min(kmax, kk))
-            thr.append(float(Vs[i + 1][kk - 1] - Vs[i + 1][kk]) / STEP + extra)
+            thr.append(min(float(Vs[i + 1][kk - 1] - Vs[i + 1][kk]) / STEP + extra, thr_cap))
         return path, load_steps_of, thr
 
     def flows(path: list[int]) -> tuple[list[float], list[float], list[float]]:

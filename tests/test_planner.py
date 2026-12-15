@@ -306,3 +306,18 @@ def test_reserve_below_price_not_reached():
     r = _cheap_night(reserve_enabled=True, reserve_price=0.20)
     assert r["reserve"] == {"active": False}
     assert r["series"]["plan"] == _cheap_night(reserve_enabled=False)["series"]["plan"]
+
+
+def test_reserve_does_not_blow_up_the_discharge_price():
+    """One cheap quarter at 23:45 (0.29 < 0.30): the discharge price stays near the prices (chart scale)."""
+    from datetime import timedelta
+
+    day = datetime(2026, 12, 15, 0, 0, tzinfo=TZ)
+    prices = {int((day + timedelta(minutes=15 * i)).timestamp()): (0.29 if i == 95 else 0.33 + 0.04 * ((i // 4) % 3) / 2)
+              for i in range(36, 96)}
+    now = datetime(2026, 12, 15, 13, 1, tzinfo=TZ).timestamp()
+    s = _settings(wear_ct=5, reserve_enabled=True, reserve_price=0.30, reserve_soc=80)
+    r = P.plan(now, prices, 21.4, 39, PROFILE, None, TZ, s, 0.34)
+    top = max(prices.values()) + 0.05 + 0.01
+    assert max(t for t in r["series"]["threshold"] if t is not None) <= top + 1e-9
+    assert r["discharge_price"] <= top + 1e-9
