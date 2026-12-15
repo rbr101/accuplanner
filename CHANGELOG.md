@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.22.1] - 2026-12-15
+
+### Fixed
+- **Chart scale with the emergency reserve:** when a quarter was below the reserve price, the discharge price could jump to about €5 (the internal penalty for missing the reserve), so the chart scaled to €5 and the price bars looked flat. The discharge price is now never above the highest price in the plan (+ wear), which does not change when the battery discharges.
+- **The emergency reserve only requires charging:** the reserve target is now based on what the cheap quarters can charge from the minimum SOC, so the battery may still discharge before the cheap quarters (it then charges more in them). Before, a short cheap period could block discharging before it.
+
 ## [1.22.0] - 2026-12-15
 
 ### Added
