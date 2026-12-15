@@ -25,6 +25,9 @@ CONF_SELF_MARGIN = "sell_self_margin"  # ct: selling must beat using the energy 
 CONF_ESTIMATE_AFTER = "estimate_after_horizon"  # estimate prices after the known ones (from the days before)
 CONF_SELL_ON_VALUE = "sell_price_on_value"  # sell price from replacement value instead of stored cost
 CONF_UPDATE_INTERVAL = "update_interval"
+CONF_RESERVE_ENABLED = "reserve_enabled"  # emergency reserve on/off
+CONF_RESERVE_PRICE = "reserve_price"  # ct/kWh: below this price charge to the reserve SOC
+CONF_RESERVE_SOC = "reserve_soc"  # %
 
 # Control (executing the plan)
 CONF_CTRL_MODE_ENTITY = "control_mode_entity"  # select / input_select
@@ -82,6 +85,9 @@ DEFAULTS = {
     CONF_SELL_ON_VALUE: True,
     CONF_ESTIMATE_AFTER: True,
     CONF_UPDATE_INTERVAL: 5,
+    CONF_RESERVE_ENABLED: False,
+    CONF_RESERVE_PRICE: 30,
+    CONF_RESERVE_SOC: 80,
     CONF_CTRL_MODE_ENTITY: "select.buiten_anker_solix_grid_flow",
     CONF_CTRL_OPT_CHARGE: "charge",
     CONF_CTRL_OPT_DISCHARGE: "discharge",

@@ -37,6 +37,7 @@ def _plan_attrs(d: dict[str, Any]) -> dict[str, Any]:
         "planned_grid_charge_kwh", "planned_charge_cost", "planned_discharge_kwh", "planned_export_kwh",
         "planned_revenue", "price_now", "sell_price_now", "energy_value", "discharge_price", "avg_cost",
         "sell_price", "price_source", "sell_price_source", "soc", "soc_min", "charge_power", "discharge_power", "report", "soc_steps", "series", "text",
+        "sell_now", "reserve",
     )
     return {k: d.get(k) for k in keys}
 

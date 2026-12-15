@@ -8,7 +8,15 @@ from homeassistant.const import PERCENTAGE
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import CONF_DIS_SPEED, CONF_PROFIT_CT, CONF_PROFIT_PCT, CONF_SELF_MARGIN, DEFAULTS
+from .const import (
+    CONF_DIS_SPEED,
+    CONF_PROFIT_CT,
+    CONF_PROFIT_PCT,
+    CONF_RESERVE_PRICE,
+    CONF_RESERVE_SOC,
+    CONF_SELF_MARGIN,
+    DEFAULTS,
+)
 from .coordinator import AccuPlannerConfigEntry
 from .switch import _device
 
@@ -35,6 +43,9 @@ SETTING_NUMBERS = (
     SettingNumberDescription(CONF_PROFIT_CT, "mdi:cash-plus", 0, 200, 0.5, CT_KWH),
     # selling must beat using the energy in the house later by this much
     SettingNumberDescription(CONF_SELF_MARGIN, "mdi:home-lightning-bolt", 0, 100, 0.5, CT_KWH),
+    # emergency reserve: below this price charge to at least the reserve SOC
+    SettingNumberDescription(CONF_RESERVE_PRICE, "mdi:cash-lock", 0, 200, 0.5, CT_KWH),
+    SettingNumberDescription(CONF_RESERVE_SOC, "mdi:battery-lock", 0, 100, 1, PERCENTAGE),
 )
 
 

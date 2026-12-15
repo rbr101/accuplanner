@@ -17,6 +17,7 @@ from .const import (
     CONF_DIS_SELL_ENABLED,
     CONF_PLAN_ENABLED,
     CONF_ESTIMATE_AFTER,
+    CONF_RESERVE_ENABLED,
     CONF_SELL_ON_VALUE,
     CONF_SOLAR_BELOW_DISCHARGE,
     CONF_SOLAR_ENABLED,
@@ -36,6 +37,7 @@ SETTING_SWITCHES: dict[str, str] = {
     CONF_DIS_CAR_BLOCK: "mdi:car-electric",
     CONF_SELL_ON_VALUE: "mdi:cash-sync",
     CONF_ESTIMATE_AFTER: "mdi:crystal-ball",
+    CONF_RESERVE_ENABLED: "mdi:battery-heart-variant",
 }
 
 

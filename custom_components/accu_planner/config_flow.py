@@ -49,6 +49,9 @@ from .const import (
     CONF_CTRL_SAFE_ON_OFF,
     CONF_PROFIT_PCT,
     CONF_PROFIT_CT,
+    CONF_RESERVE_ENABLED,
+    CONF_RESERVE_PRICE,
+    CONF_RESERVE_SOC,
     CONF_SELF_MARGIN,
     CONF_ESTIMATE_AFTER,
     CONF_SELL_ON_VALUE,
@@ -112,6 +115,9 @@ def _schema(cur: dict[str, Any], with_name: bool) -> vol.Schema:
             vol.Required(CONF_SELF_MARGIN, default=d[CONF_SELF_MARGIN]): _num(0, 100, 0.5, "ct/kWh"),
             vol.Required(CONF_SELL_ON_VALUE, default=d[CONF_SELL_ON_VALUE]): BooleanSelector(),
             vol.Required(CONF_ESTIMATE_AFTER, default=d[CONF_ESTIMATE_AFTER]): BooleanSelector(),
+            vol.Required(CONF_RESERVE_ENABLED, default=d[CONF_RESERVE_ENABLED]): BooleanSelector(),
+            vol.Required(CONF_RESERVE_PRICE, default=d[CONF_RESERVE_PRICE]): _num(0, 200, 0.5, "ct/kWh"),
+            vol.Required(CONF_RESERVE_SOC, default=d[CONF_RESERVE_SOC]): _num(0, 100, 1, "%"),
             vol.Required(CONF_UPDATE_INTERVAL, default=d[CONF_UPDATE_INTERVAL]): _num(1, 60, 1, "min"),
         }
     )

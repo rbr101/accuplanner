@@ -266,3 +266,43 @@ def test_savings_ledger_years():
     assert s["previous_year"]["eur"] == 0.5
     assert s["last_365_days"]["eur"] == 1.0  # 5 Jan 2026 is within, today and June 2025 are not
     assert s["total"] == 3.5
+
+
+def _cheap_night(**kw):
+    """00:00-06:00 at 0.29, except 02:00-04:00 at 0.25; then 0.32 all day. Battery at 20 %."""
+    from datetime import timedelta
+
+    day = datetime(2026, 12, 15, 0, 0, tzinfo=TZ)
+
+    def price(i):
+        return 0.25 if 8 <= i < 16 else 0.29 if i < 24 else 0.32
+
+    prices = {int((day + timedelta(minutes=15 * i)).timestamp()): price(i) for i in range(96)}
+    now = datetime(2026, 12, 15, 0, 1, tzinfo=TZ).timestamp()
+    return P.plan(now, prices, 21.4, 20, PROFILE, None, TZ, _settings(wear_ct=5, **kw), 0.40)
+
+
+def test_no_reserve_charges_less():
+    r = _cheap_night(reserve_enabled=False)
+    s = r["series"]
+    assert s["soc"][s["now"] + 24] < 50  # without the reserve it only charges what pays off
+    assert r["reserve"] is None
+
+
+def test_reserve_charges_to_80_in_the_cheapest_quarters():
+    r = _cheap_night(reserve_enabled=True, reserve_price=0.30, reserve_soc=80)
+    s = r["series"]
+    soc_at_6 = s["soc"][s["now"] + 24]  # 06:00, end of the cheap night
+    assert soc_at_6 >= 79.5
+    assert r["reserve"]["active"] and r["reserve"]["target_soc"] == 80
+    # charged in the cheapest quarters (0.25 at 02:00-04:00) first
+    charged = [p for a, p in zip(s["plan"], s["price"]) if a == "C"]
+    assert charged.count(0.25) == 8
+    assert all(p < 0.30 for p in charged)  # never above the reserve price
+
+
+def test_reserve_below_price_not_reached():
+    """No prices below 0.20: the reserve does nothing, the plan is the same as without it."""
+    r = _cheap_night(reserve_enabled=True, reserve_price=0.20)
+    assert r["reserve"] == {"active": False}
+    assert r["series"]["plan"] == _cheap_night(reserve_enabled=False)["series"]["plan"]

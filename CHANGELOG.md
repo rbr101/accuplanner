@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.22.0] - 2026-12-15
+
+### Added
+- **Emergency reserve** (Planning, and as a switch and numbers on the device page; default off). When the known prices drop below the reserve price (default 30 ct/kWh), the battery is charged to at least the reserve SOC (default 80 %) in the cheapest quarters below that price, so there is always energy for an emergency such as a power cut. It never charges above the reserve price for it; after the cheap quarters the battery is used as usual. The charge plan shows a 🛟 row with the target and when it is reached; attribute `reserve` on the Mode sensor.
+
+### Fixed
+- The Mode sensor now has the attribute `sell_now` (true in a planned sell quarter), as described in the README.
+
 ## [1.21.3] - 2026-12-03
 
 ### Fixed
