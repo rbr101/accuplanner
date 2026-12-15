@@ -355,6 +355,9 @@ class Settings:
     sell_on_value: bool = True  # sell price from the replacement value instead of the stored energy cost
     self_margin_ct: float = 10.0  # selling must beat using the energy in the house later by this much
     estimate_after: bool = True  # value leftover energy with prices estimated after the known prices
+    reserve_enabled: bool = False  # emergency reserve: below reserve_price charge to at least reserve_soc
+    reserve_price: float = 0.30  # EUR/kWh
+    reserve_soc: float = 80.0  # %
 
 
 @dataclass
@@ -487,9 +490,24 @@ def plan(
     V_end = V
     INF = 1e18
 
+    # ---- emergency reserve: when known quarters are below the reserve price, the battery must be at
+    # least at reserve_soc after the last of them. The optimiser then charges in the cheapest of those
+    # quarters. The target is capped to what charging in those quarters can reach, so it never charges
+    # above the reserve price for it. After that the battery is used as usual (also below the reserve).
+    reserve_at, reserve_k, reserve_pen = None, 0, None
+    if s.reserve_enabled:
+        cheap = [i for i in range(nk) if slots[i].price < s.reserve_price]
+        if cheap:
+            reserve_at = cheap[-1] + 1  # boundary after the last cheap quarter
+            reachable = k0 + sum(int(slots[i].max_in / STEP + 1e-9) for i in cheap)
+            reserve_k = min(kmax, round(capacity * min(100.0, s.reserve_soc) / 100 / STEP), reachable)
+            reserve_pen = np.maximum(0, reserve_k - np.arange(kmax + 1)) * STEP * 5.0  # EUR 5 per kWh short
+
     def solve() -> tuple[list[int], list[int], list[float]]:
         """Dynamic programming over all slots: (path of battery steps, own-use steps per slot, thresholds)."""
         V = V_end
+        if reserve_at == n:
+            V = V + reserve_pen
         Vs = [None] * (n + 1)
         Vs[n] = V
         policy = [None] * n
@@ -535,6 +553,8 @@ def plan(
                 best[better] = cand[better]
                 pol[better] = -d
             V = best
+            if reserve_at == i:
+                V = V + reserve_pen
             Vs[i] = V
             policy[i] = pol
         path = [k0]
@@ -741,6 +761,27 @@ def plan(
                  f"from the day before (lowest €{min(estimated.values()):.3f})") if estimated else
                 "cost of recharging later within the known prices"},
     ]
+    reserve_info = None
+    if s.reserve_enabled:
+        if reserve_at is not None:
+            goal = round(reserve_k * STEP / capacity * 100)
+            reached = soc_fc[reserve_at]
+            by = fmt_at(slot_ts(reserve_at))
+            reserve_info = {"active": True, "target_soc": goal, "by": local(slot_ts(reserve_at)).isoformat(),
+                            "reached_soc": reached}
+            report.append({
+                "icon": "🛟", "kind": "reserve",
+                "title": f"Emergency reserve: at least {goal}% by {by} (prices below €{s.reserve_price:.2f})",
+                "sub": f"charging in the cheapest quarters below €{s.reserve_price:.2f}; expected {reached:.0f}% at {by}"
+                       + (f" (at most {goal}% can be reached below €{s.reserve_price:.2f}, set {s.reserve_soc:g}%)"
+                          if goal < s.reserve_soc - 0.5 else "")
+                       + ". After that the battery is used as usual",
+            })
+        else:
+            reserve_info = {"active": False}
+            report.append({"icon": "🛟", "kind": "reserve",
+                           "title": f"Emergency reserve ({s.reserve_soc:g}%): no prices below €{s.reserve_price:.2f} "
+                                    "in the known prices"})
     if charge_r:
         report.append({
             "icon": "⬇️", "kind": "charge",
@@ -875,6 +916,7 @@ def plan(
         "sell_on_value": s.sell_on_value,
         "profit_pct": s.profit_pct,
         "profit_ct": s.profit_ct,
+        "reserve": reserve_info,
         "allow_export": s.allow_export,
         "cost": round(cost, 4),
         "stored_kwh": round(e0, 3),

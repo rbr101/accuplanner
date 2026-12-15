@@ -131,6 +131,16 @@ What the planner knows about prices, your consumption and the battery, and what 
 | Own use before selling | 10 ct/kWh | Selling must yield at least this much more than what the energy saves in the house later. *Example:* with 5 ct the battery sells at €1.26 even if the house buys at €1.20 an hour later; with 10 ct it keeps the energy for the house. 0 = sell whenever that pays more. |
 | Sell price based on replacement value | on | What "purchase" means for the energy that is in the battery now. On: what recharging it later costs (recalculated with every plan; low when a cheap night is coming). Off: what it actually cost (the stored energy cost, e.g. €0.404). Energy the planner charges later always counts at charge price ÷ efficiency. Turn it off if you want the minimum profit measured against what you paid. |
 
+**Emergency reserve**
+
+| Setting | Default | Description |
+|---|---|---|
+| Emergency reserve | off | On: when the known prices drop below the reserve price, the battery is charged to at least the reserve SOC, so there is energy for an emergency such as a power cut. The planner charges in the **cheapest quarters below the reserve price** and makes sure the reserve SOC is reached at the end of the last of those quarters. It never charges above the reserve price for it; if those quarters are not enough, it charges as far as they allow (the charge plan says so). After that the battery is used as usual, also below the reserve SOC. Needs *Charge by plan* (Battery charge settings) to be carried out. |
+| Emergency reserve below price | 30 ct/kWh | Below this purchase price the reserve is charged. |
+| Emergency reserve SOC | 80 % | The SOC the battery is charged to. |
+
+The charge plan shows a 🛟 row with the target and the time it is reached, or that there are no prices below the reserve price.
+
 *Example sell price*, energy charged at €0.80 with 85 % efficiency, 5 ct wear and 20 ct minimum profit: €0.80 ÷ 0.85 = €0.94 + €0.05 + €0.20 = **€1.19**. Below that the battery does not sell this energy.
 
 ### Grid & Battery settings
@@ -213,6 +223,9 @@ On the device page (**Settings → Devices & services → Accu Planner → devic
 | Minimum sell profit (%) | number | Planning |
 | Minimum sell profit (ct) | number | Planning |
 | Own use before selling | number | Planning |
+| Emergency reserve | switch | Planning |
+| Emergency reserve below price | number (ct/kWh) | Planning |
+| Emergency reserve SOC | number (%) | Planning |
 
 The **Charge plan** card explains the current sell price in its *Sell price* row: how it is made up from these settings and what happens above it.
 

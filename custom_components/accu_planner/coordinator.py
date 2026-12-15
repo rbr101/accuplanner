@@ -21,6 +21,9 @@ from .const import (
     CONF_DIS_SELL_POWER,
     CONF_PROFIT_PCT,
     CONF_PROFIT_CT,
+    CONF_RESERVE_ENABLED,
+    CONF_RESERVE_PRICE,
+    CONF_RESERVE_SOC,
     CONF_SELF_MARGIN,
     CONF_ESTIMATE_AFTER,
     CONF_SELL_ON_VALUE,
@@ -418,6 +421,9 @@ class AccuPlannerCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             sell_on_value=bool(c[CONF_SELL_ON_VALUE]),
             estimate_after=bool(c[CONF_ESTIMATE_AFTER]),
             sell_w=float(c[CONF_DIS_SELL_POWER]),
+            reserve_enabled=bool(c[CONF_RESERVE_ENABLED]),
+            reserve_price=float(c[CONF_RESERVE_PRICE]) / 100,
+            reserve_soc=float(c[CONF_RESERVE_SOC]),
         )
 
         e0 = capacity * min(100.0, max(0.0, soc)) / 100

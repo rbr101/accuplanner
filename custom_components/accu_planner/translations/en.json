@@ -25,7 +25,10 @@
           "sell_self_margin": "Own use before selling",
           "sell_price_on_value": "Sell price based on replacement value",
           "estimate_after_horizon": "Estimate prices after the known prices",
-          "update_interval": "Recalculate every"
+          "update_interval": "Recalculate every",
+          "reserve_enabled": "Emergency reserve",
+          "reserve_price": "Emergency reserve below price (ct/kWh)",
+          "reserve_soc": "Emergency reserve SOC"
         },
         "data_description": {
           "capacity_sensor": "Total capacity in kWh or Wh, e.g. sensor.buiten_anker_solix_battery_capacity",
@@ -42,7 +45,10 @@
           "profit_ct": "Minimum profit on the purchase to sell at full power, as an amount: sell price = base + wear cost & discharge margin + this amount. 0 = not used. With both a percentage and an amount, the higher sell price applies",
           "sell_self_margin": "Selling at full power is allowed above the sell price (profit percentage). The planner then sells in the best-paying quarters, but only when the feed-in price is at least this much higher than what the energy saves in the house later; otherwise it is kept for the house. 0 = sell whenever it pays more",
           "sell_price_on_value": "On: sell price = (value of the energy in the battery, i.e. what recharging it later costs + wear cost & discharge margin) × (1 + profit percentage); recalculated with every plan. Off: based on what the current content cost (stored energy cost)",
-          "estimate_after_horizon": "Tomorrow's prices are usually published in the afternoon. On: the last known price is assumed to continue for 4 hours, and energy left in the battery after that is valued as if it can be recharged in the 12 hours after that at the prices of the same quarters one day earlier (e.g. a cheap night), so the battery is also used at moderate prices when a cheap night is likely. Charging and selling are only carried out on known prices. Off: only the known prices count"
+          "estimate_after_horizon": "Tomorrow's prices are usually published in the afternoon. On: the last known price is assumed to continue for 4 hours, and energy left in the battery after that is valued as if it can be recharged in the 12 hours after that at the prices of the same quarters one day earlier (e.g. a cheap night), so the battery is also used at moderate prices when a cheap night is likely. Charging and selling are only carried out on known prices. Off: only the known prices count",
+          "reserve_enabled": "On: when known prices drop below the reserve price, the battery is charged to at least the reserve SOC in the cheapest of those quarters, so there is always energy for an emergency (e.g. a power cut). Only charged below the reserve price. After that the battery is used as usual",
+          "reserve_price": "Below this purchase price the emergency reserve is charged, in the cheapest quarters below it. Default 30 ct",
+          "reserve_soc": "The SOC the battery is charged to below the reserve price. Default 80 %"
         }
       }
     },
@@ -82,7 +88,10 @@
           "sell_self_margin": "Own use before selling",
           "sell_price_on_value": "Sell price based on replacement value",
           "estimate_after_horizon": "Estimate prices after the known prices",
-          "update_interval": "Recalculate every"
+          "update_interval": "Recalculate every",
+          "reserve_enabled": "Emergency reserve",
+          "reserve_price": "Emergency reserve below price (ct/kWh)",
+          "reserve_soc": "Emergency reserve SOC"
         },
         "data_description": {
           "price_sensor": "Quarter-hour or hourly purchase prices in the attributes (Zonneplan, Nordpool, EnergyZero, Tibber, …). Used for charging cost and for the savings of self-consumption from the battery",
@@ -97,7 +106,10 @@
           "profit_ct": "Minimum profit on the purchase to sell at full power, as an amount: sell price = base + wear cost & discharge margin + this amount. 0 = not used. With both a percentage and an amount, the higher sell price applies",
           "sell_self_margin": "Selling at full power is allowed above the sell price (profit percentage). The planner then sells in the best-paying quarters, but only when the feed-in price is at least this much higher than what the energy saves in the house later; otherwise it is kept for the house. 0 = sell whenever it pays more",
           "sell_price_on_value": "On: sell price = (value of the energy in the battery, i.e. what recharging it later costs + wear cost & discharge margin) × (1 + profit percentage); recalculated with every plan. Off: based on what the current content cost (stored energy cost)",
-          "estimate_after_horizon": "Tomorrow's prices are usually published in the afternoon. On: the last known price is assumed to continue for 4 hours, and energy left in the battery after that is valued as if it can be recharged in the 12 hours after that at the prices of the same quarters one day earlier (e.g. a cheap night), so the battery is also used at moderate prices when a cheap night is likely. Charging and selling are only carried out on known prices. Off: only the known prices count"
+          "estimate_after_horizon": "Tomorrow's prices are usually published in the afternoon. On: the last known price is assumed to continue for 4 hours, and energy left in the battery after that is valued as if it can be recharged in the 12 hours after that at the prices of the same quarters one day earlier (e.g. a cheap night), so the battery is also used at moderate prices when a cheap night is likely. Charging and selling are only carried out on known prices. Off: only the known prices count",
+          "reserve_enabled": "On: when known prices drop below the reserve price, the battery is charged to at least the reserve SOC in the cheapest of those quarters, so there is always energy for an emergency (e.g. a power cut). Only charged below the reserve price. After that the battery is used as usual",
+          "reserve_price": "Below this purchase price the emergency reserve is charged, in the cheapest quarters below it. Default 30 ct",
+          "reserve_soc": "The SOC the battery is charged to below the reserve price. Default 80 %"
         }
       },
       "control": {
@@ -264,6 +276,9 @@
       },
       "estimate_after_horizon": {
         "name": "Estimate prices after the known prices"
+      },
+      "reserve_enabled": {
+        "name": "Emergency reserve"
       }
     },
     "number": {
@@ -278,6 +293,12 @@
       },
       "sell_self_margin": {
         "name": "Own use before selling"
+      },
+      "reserve_price": {
+        "name": "Emergency reserve below price"
+      },
+      "reserve_soc": {
+        "name": "Emergency reserve SOC"
       }
     }
   },
